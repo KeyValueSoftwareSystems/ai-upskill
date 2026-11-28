@@ -30,7 +30,8 @@ setting.
 4. **Your own trace (4 minutes).** Send Maya's request from the chat page and find your trace by your name.
 5. **The guard (5 minutes).** The lead shows the loop guard. Switch it on with `LOOP_GUARD=2`, restart, send the same
    request, and put the two traces side by side.
-6. **What you would alert on (4 minutes).** Find the guard's mark on your trace, and the alert on Harbor's latency.
+6. **What you would alert on (4 minutes).** Find the guard's mark on your trace, and the two alerts: Harbor's research
+   latency, and the guard firing.
 
 Maya's request, word for word, everywhere in this session:
 
@@ -50,9 +51,9 @@ or Cursor (README, Session 6). `uv run python -m launchkit.check_setup --netra` 
 > The lead has had production traffic running for an hour: Harbor, Ember and Alder, several people each. The release
 > shipped halfway through.
 
-**What to look for.** Searches per request, Harbor against the others, before and after the release: 1 or 2, then 5.
-The research span's latency: about 15 seconds, then about 37. The turn's latency moves too, from about 40 seconds to
-about 54: less, because the rest of the turn does not change.
+**What to look for.** Searches per request, Harbor against the others, before and after the release: mostly 1 to 3,
+then 5 every time. The research span's latency: about 22 seconds, then about 36; Ember's and Alder's stay near 12. The
+turn's latency moves too, from about 36 seconds to about 46: less, because the rest of the turn does not change.
 
 **Decision to write down.** Which of these would you put on a wall screen, and which would you only look at when
 something is wrong?
@@ -83,7 +84,7 @@ bug is the loop: the prompt's, the tool's, or the release's?
 
 > Sign in as Maya at Harbor on the chat page and send her request, word for word.
 
-**What to look for.** Your trace in the shared project, found by your name: your conversation id starts with it. It is
+**What to look for.** Your trace in the shared project, found by your name: your conversation id starts with it (filter: session id contains your name). It is
 a development trace, so the prompts and replies are on it. Count the searches and the seconds. Compare with a
 production trace from step 3.
 
@@ -116,8 +117,15 @@ to your step 4 trace.
 span, `research.searches = 2`, and the `loop_guard_triggered` event on the span where the guard stopped. In the trace
 list, filter on `loop_guard.triggered` and add `research.searches` as a column.
 
-The lead's alert: Harbor's average turn latency above 50 seconds, in production, over 10 to 15 minutes. It fires on v4
-traffic and stays quiet on v3.
+The lead's alerts, both on production only:
+
+- **Harbor's research latency.** The research span averaging over 30 seconds over 10 minutes. On v3 it runs about 22
+  seconds, on v4 about 36. It fires on v4 traffic and stays quiet on v3.
+- **The guard firing.** More than 3 turns with `loop_guard.triggered = true` in 10 minutes. It is what you would watch once
+  the guard is on: the loop is stopped, but the tool is still broken.
+
+The first alert the lead tried was on the turn's latency, and it never fired. Ask why before you read
+`READY-MADE.md`.
 
 **Decision to write down.** Alert on latency, or on the guard firing? Name what each one catches that the other misses.
 
@@ -125,6 +133,6 @@ traffic and stays quiet on v3.
 
 ## After the session: the group exercise
 
-Three seeded failures are already in the shared project, as development traces whose session id starts with `seeded`.
+Three seeded failures are already in the shared project, as development traces whose session id contains `seeded`.
 Each group takes one, finds it in Netra, and says what went wrong and what on the trace gave it away. The lead has the
 answers.

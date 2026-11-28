@@ -12,7 +12,7 @@
    it from the turn.
 
 Scripted models (fake:wrong_tool, fake:quota) make the same mistake every time, so every group finds the same trace.
-Ids start with "seeded", so `session id starts with seeded` finds them in the shared project.
+Ids start with "seeded", so the filter `session id contains seeded` finds them in the shared project.
 """
 
 import argparse
