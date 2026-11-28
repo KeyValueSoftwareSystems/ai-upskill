@@ -37,7 +37,7 @@ class Settings:
     # Session 6: everyone sends traces to one shared Netra project, so every id a person sends starts with their name.
     participant: str = field(default_factory=lambda: _env("LAUNCHKIT_PARTICIPANT", ""))
     # Session 6: the loop guard stops a tool after this many empty answers in a row. 0 is off.
-    loop_guard: int = field(default_factory=lambda: int(_env("LOOP_GUARD", "0")))
+    loop_guard: int = field(default_factory=lambda: int(_env("LOOP_GUARD", "2")))
     limits: Limits = Limits()
     budgets: dict = field(default_factory=lambda: {"rules": 1500, "task": 700, "facts": 1500, "history": 2000})
 

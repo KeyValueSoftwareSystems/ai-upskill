@@ -21,8 +21,8 @@ A marketing assistant built in steps across the session. A marketer asks for a p
 | `session-04-filesystem-solutions` | every Session 4 stage built: the answer |
 | `session-05-runtime-prd` | agent runtime and sandboxing (Session 5): Maya's four conditions, one hands-on, the rest ready-made |
 | `session-05-runtime-solutions` | the hands-on built: the answer, in one commit |
-| **`session-06-observability-prd`** (you are here) | observability (Session 6): tracing set up for production in Netra, Harbor's slow release, the loop guard off |
-| `session-06-observability-solutions` | the loop guard switched on, and the facilitator's notes |
+| `session-06-observability-prd` | observability (Session 6): tracing set up for production in Netra, Harbor's slow release, the loop guard off |
+| **`session-06-observability-solutions`** (you are here) | the loop guard switched on, and the facilitator's notes in `docs/session-6/` |
 
 Each branch contains the previous branch's solution. Fall behind, check out the next one.
 
