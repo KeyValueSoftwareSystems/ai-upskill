@@ -286,7 +286,10 @@ def check_docker(c: Check) -> None:
 
 
 def netra_mcp_url(endpoint: str) -> str:
-    return "https://api.eu.getnetra.ai/mcp" if ".eu." in endpoint else "https://api.getnetra.ai/mcp"
+    """The MCP server on the same host as the telemetry endpoint: api.getnetra.ai, api.eu.getnetra.ai, or another."""
+    from urllib.parse import urlsplit
+
+    return f"https://{urlsplit(endpoint).netloc}/mcp"
 
 
 def check_netra(c: Check) -> None:

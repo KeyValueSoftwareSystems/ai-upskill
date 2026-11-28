@@ -1,3 +1,4 @@
+import os
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -9,6 +10,9 @@ from launchkit.adapters.image_providers import FakeImages
 from launchkit.brands.request import Request
 from launchkit.settings import ROOT, settings as base_settings
 from launchkit.trace import Trace
+
+# Checks never send spans to Netra, even when a trainee's .env holds the endpoint: Session 6's checks read their own.
+os.environ.pop("NETRA_OTLP_ENDPOINT", None)
 
 BRIEF = "Poster for the Tidal bottle on a misty lakeshore at dawn. Headline idea: cold for 24 hours."
 
@@ -139,9 +143,3 @@ def no_gpu_pictures(monkeypatch):
     """Checks never call the GPU picture service, even when a trainee's .env points at it: real-picture checks stand in for LiteLLM."""
     monkeypatch.delenv("IMAGESVC_URL", raising=False)
     monkeypatch.setenv("LAUNCHKIT_IMAGE_PROVIDER", "litellm")
-
-
-@pytest.fixture(autouse=True)
-def no_netra(monkeypatch):
-    """Checks never send spans to Netra, even when a trainee's .env holds the endpoint: Session 6's checks read their own."""
-    monkeypatch.delenv("NETRA_OTLP_ENDPOINT", raising=False)

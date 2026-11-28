@@ -14,7 +14,6 @@ from dataclasses import replace
 
 import pytest
 from opentelemetry import trace as otel
-from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
@@ -22,7 +21,7 @@ from launchkit import observability
 from launchkit.agents.main_agent import build_catalogue, run_main
 from launchkit.brands.workspace import load_workspace
 from launchkit.guardrails.loop_guard import GAVE_UP
-from launchkit.settings import settings as defaults
+from launchkit.settings import ROOT, settings as defaults
 from launchkit.trace import Trace
 
 ASK = "What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying."
@@ -112,19 +111,51 @@ def test_one_trace_with_ids_and_versions(turn):
         assert span.attributes.get("prompt_version"), f"{span.name} has no prompt_version"
 
 
-def test_redacted_outside_development():
-    """Outside development, prompts, replies and tool inputs are hidden and keys masked; token counts are kept"""
-    provider, exporter = TracerProvider(), InMemorySpanExporter()
-    provider.add_span_processor(observability.Redact())
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    with provider.get_tracer("check").start_as_current_span("openai.chat", attributes={"gen_ai.prompt.0.content": "Maya's brief"}) as span:
-        span.set_attribute("gen_ai.completion.0.content", "the reply")
-        span.set_attribute("gen_ai.tool.arguments", f'{{"key": "{observability.TEST_SECRET}"}}')
-        span.set_attribute("http.request.header", f"Bearer {observability.TEST_SECRET}")
-        span.set_attribute("gen_ai.usage.prompt_tokens", 120)
-    attributes = exporter.get_finished_spans()[0].attributes
-    assert attributes["gen_ai.prompt.0.content"] == observability.HIDDEN
-    assert attributes["gen_ai.completion.0.content"] == observability.HIDDEN
-    assert attributes["gen_ai.tool.arguments"] == observability.HIDDEN
-    assert observability.TEST_SECRET not in str(dict(attributes))
-    assert attributes["gen_ai.usage.prompt_tokens"] == 120
+def test_redacted_outside_development(tmp_path):
+    """Outside development, no prompt, reply or tool input reaches the exporter and keys are masked; the rest is kept"""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    script = tmp_path / "production_turn.py"
+    script.write_text(PRODUCTION_TURN)
+    env = {**os.environ, "NETRA_ENV": "production", "NETRA_OTLP_ENDPOINT": "", "LAUNCHKIT_PARTICIPANT": "", "PYTHONPATH": str(ROOT)}
+    done = subprocess.run([sys.executable, str(script), str(tmp_path)], capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
+    sent = [json.loads(line[5:]) for line in done.stdout.splitlines() if line.startswith("SENT ")]
+    assert sent, f"no spans came back from the production turn:\n{done.stderr[-1500:]}"
+    leaks = [(span["name"], key) for span in sent for key, value in span["attributes"].items()
+             if observability.CONTENT.match(key) and value != observability.HIDDEN]
+    assert not leaks, f"content left the process in production: {leaks[:8]}"
+    assert observability.TEST_SECRET not in json.dumps(sent), "the test key reached the exporter"
+    kept = [span for span in sent if span["attributes"].get("gen_ai.request.model") and span["attributes"].get("netra.tenant_id") == "harbor"]
+    assert kept, "the model calls lost the attributes that are not content"
+
+
+PRODUCTION_TURN = """
+import json, sys
+from dataclasses import replace
+from pathlib import Path
+from opentelemetry import trace as otel
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
+from launchkit import observability
+from launchkit.agents.main_agent import run_main
+from launchkit.brands.request import Request
+from launchkit.settings import settings
+
+observability.setup(console=True)
+
+
+class Sent(SpanExporter):
+    def export(self, spans):
+        for span in spans:
+            print("SENT " + json.dumps({"name": span.name, "attributes": {k: str(v) for k, v in span.attributes.items()}}), flush=True)
+        return SpanExportResult.SUCCESS
+
+
+observability._before_export(otel.get_tracer_provider(), SimpleSpanProcessor(Sent()))  # sees what the exporter sees
+s = replace(settings, model="fake:retry", agent_version="v3", data_dir=Path(sys.argv[1]) / "data", image_mode="fake", search="saved", search_delay=0, board="local")
+with observability.turn(Request(workspace_id="harbor", user_id="maya", session_id="p1", text="x"), s):
+    otel.get_current_span().set_attribute("gen_ai.tool.arguments", '{"key": "%s"}' % observability.TEST_SECRET)
+run_main(Request(workspace_id="harbor", user_id="maya", session_id="p2", text="What is Owala doing for its bottle launch this season?"), settings=s, approve=lambda *a: True)
+"""

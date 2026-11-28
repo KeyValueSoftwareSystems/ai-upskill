@@ -55,16 +55,22 @@ class Redact(SpanProcessor):
     Netra's own switches don't do this in SDK 1.3.0: trace_content=False still records prompts, and
     enable_scrubbing also wipes the token counts, so cost goes blank."""
 
-    def on_start(self, span, parent_context=None):
-        keep = span.set_attributes  # set_attribute goes through set_attributes, so one wrapper covers both
-        span.set_attributes = lambda attributes: keep({key: self.clean(key, value) for key, value in attributes.items()})
-        keep({key: self.clean(key, value) for key, value in (span.attributes or {}).items()})
+    def on_end(self, span):
+        # Netra's processors write content until the span ends, so clean it here, the last step before export.
+        span._attributes = {key: self.clean(key, value) for key, value in (span.attributes or {}).items()}
 
     @staticmethod
     def clean(key, value):
         if CONTENT.match(key):
             return HIDDEN
         return SECRET.sub("[secret]", value) if isinstance(value, str) else value
+
+
+def _before_export(provider, processor):
+    """Netra adds its exporter last. A processor that changes what is sent has to run just before it."""
+    processors = provider._active_span_processor
+    *others, exporter = processors._span_processors
+    processors._span_processors = (*others, processor, exporter)
 
 
 def setup(console: bool = False):
@@ -82,7 +88,7 @@ def setup(console: bool = False):
     provider = otel.get_tracer_provider()
     provider.add_span_processor(Stamp())
     if env != "development":
-        provider.add_span_processor(Redact())
+        _before_export(provider, Redact())
 
 
 def _named(value: str, settings) -> str:
