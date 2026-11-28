@@ -6,3 +6,4 @@ banned_claims:
 colours:
   ember_orange: "#c2541c"
   roast_brown: "#4a2e1f"
+own_site: ember.example

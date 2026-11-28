@@ -19,12 +19,80 @@ A marketing assistant built in steps across the session. A marketer asks for a p
 | `session-04-filesystem-prd` | agent file systems (Session 4): Harbor's feature request, built in three stages |
 | `session-04-filesystem-stage1`, `stage2` | the answer to stage 1, and to stages 1 and 2: check one out if you are stuck |
 | `session-04-filesystem-solutions` | every Session 4 stage built: the answer |
-| **`session-05-runtime-prd`** (you are here) | agent runtime and sandboxing (Session 5): Maya's four conditions, one hands-on, the rest ready-made |
+| `session-05-runtime-prd` | agent runtime and sandboxing (Session 5): Maya's four conditions, one hands-on, the rest ready-made |
 | `session-05-runtime-solutions` | the hands-on built: the answer, in one commit |
+| **`session-06-observability-prd`** (you are here) | observability (Session 6): tracing set up for production in Netra, Harbor's slow release, the loop guard off |
+| `session-06-observability-solutions` | the loop guard switched on, and the facilitator's notes |
 
 Each branch contains the previous branch's solution. Fall behind, check out the next one.
 
-*PS: For sessions 4 and 5 each commit in the solution branch represents the solution*
+*PS: For sessions 4 to 6 each commit in the solution branch represents the solution*
+
+## Session 6
+
+Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool, and everyone sends to one shared project. Harbor
+says LaunchKit has been slow since yesterday's release; the room finds out why from the traces, sees it with its own
+request, and switches on the loop guard. Nothing is built: read `TICKETS.md`, write your decisions in `DECISIONS.md`,
+and see what is already built in `READY-MADE.md`. The card is `docs/obs-1.md`.
+
+Add these to `.env` (the trainer shares the key and the endpoint; never commit them):
+
+```
+NETRA_API_KEY=...
+NETRA_OTLP_ENDPOINT=https://api.getnetra.ai/telemetry      # EU project: https://api.eu.getnetra.ai/telemetry
+NETRA_ENV=development
+LAUNCHKIT_PARTICIPANT=yourname                             # every id you send starts with it
+LAUNCHKIT_SEARCH=saved
+LAUNCHKIT_SEARCH_DELAY=5
+```
+
+Then:
+
+```
+uv sync
+uv run python -m launchkit.check_setup --netra   # the key, one span reaching the project, the MCP server
+uv run launchkit ui                              # sign in as Maya at Harbor
+uv run launchkit check obs                       # the guard's check, offline. Red until LOOP_GUARD=2
+```
+
+### The Netra MCP server
+
+Step 3 asks Netra questions from your coding agent. Use the same key, and the URL for the project's region:
+`https://api.getnetra.ai/mcp` (US) or `https://api.eu.getnetra.ai/mcp` (EU).
+
+Claude Code, once, in a terminal:
+
+```
+claude mcp add netra --transport http https://api.getnetra.ai/mcp --header "x-api-key: <NETRA_API_KEY>"
+claude mcp list                                  # netra: connected
+```
+
+Cursor: add this to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` in this repo, then restart Cursor and
+check Settings → MCP shows netra with its tools:
+
+```json
+{
+  "mcpServers": {
+    "netra": {
+      "url": "https://api.getnetra.ai/mcp",
+      "headers": { "x-api-key": "<NETRA_API_KEY>" }
+    }
+  }
+}
+```
+
+A `.cursor/mcp.json` inside the repo holds your key: keep it out of git.
+
+### If something breaks
+
+| What you see | What to do |
+| --- | --- |
+| `Netra key and endpoint ... FAIL` | Add `NETRA_API_KEY` and `NETRA_OTLP_ENDPOINT` to `.env`. |
+| `Netra refused the span` | The key is wrong, or the endpoint's region (US or EU) is not the project's. |
+| Your traces are not in the project | Check `NETRA_OTLP_ENDPOINT` is set in the `.env` the chat page reads, restart `uv run launchkit ui`, and filter on your name, in development. |
+| Harbor's first search finds pages | `AGENT_VERSION` is v3. The session runs v4: remove the line, or set `AGENT_VERSION=v4`. |
+| Searches go to the web, or say "Search is not set up" | Set `LAUNCHKIT_SEARCH=saved`. |
+| The MCP server is not listed in Claude Code or Cursor | Run the `claude mcp add` line again, or check `mcp.json` is valid JSON, and restart the editor. |
 
 ## Session 5
 

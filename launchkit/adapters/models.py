@@ -102,3 +102,9 @@ from launchkit.adapters.fakes import PeekModel, RunawayModel, SlowSizesModel  # 
 FAKES["peek"] = PeekModel
 FAKES["runaway"] = RunawayModel
 FAKES["slow_sizes"] = SlowSizesModel
+
+from launchkit.adapters.fakes import QuotaModel, RetryModel, WrongToolModel  # noqa: E402  Session 6: the loop and the seeded failures
+
+FAKES["retry"] = RetryModel
+FAKES["wrong_tool"] = WrongToolModel
+FAKES["quota"] = QuotaModel

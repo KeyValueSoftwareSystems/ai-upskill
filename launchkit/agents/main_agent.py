@@ -20,6 +20,7 @@ from agno.tools.function import Function
 from launchkit.adapters.fakes import FakeModel
 from launchkit.adapters.image_providers import FromPicture, make_images
 from launchkit.adapters.models import check_reachable, model_name, resolve_model
+from launchkit import observability
 from launchkit.agents.prompt import ContextBuilder
 from launchkit.brands.request import Request, resolve_workspace_id
 from launchkit.guardrails.limits import make_leash
@@ -49,6 +50,7 @@ from pydantic import BaseModel, Field
 from launchkit.agents.poster_flow import history_size, looked_up, raise_if_failed, tool_result_size
 from launchkit.brands.workspace import Workspace, load_workspace
 from launchkit.guardrails.poster_check import PosterSpec, SpecError, repair_message, validate_spec
+from launchkit.guardrails.loop_guard import LoopGuard
 from launchkit.orchestration.research_team import make_research_entries
 from launchkit.settings import settings as default_settings
 from launchkit.tools.generate_image import make_generate_image
@@ -162,6 +164,7 @@ def build_main_agent(ws, ctx: ContextBuilder, model, settings, trace: Trace, cat
 
 def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws: Workspace | None = None, user: str = "maya", pictures: Pictures | None = None, files=None, message: str = "") -> Catalogue:
     ws = ws or load_workspace("harbor", settings, trace)
+    guard = LoopGuard(settings.loop_guard, trace)  # Session 6: one per turn, shared by the main agent and its research agents
     file_tools = [make_read_file(files, trace), make_list_files(files, trace), make_write_file(files, trace, message), make_search_files(files, trace), make_edit_file(files, trace, message)] if files is not None else []
     # Session 5: the code tool.
     code_tools = [make_run_code(files, trace, message)] if files is not None else []
@@ -173,22 +176,31 @@ def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws:
         Entry("generate_image", "make a new poster picture from a scene description, only when no photo is given", "read", make_generate_image(make_images(settings, outputs), ws.colours, trace, pictures.made if pictures else None, files, message)),
         *desk.entries(),
         Entry("check_copy", "check a headline, subheadline and body against the brand's word limits and banned claims", "read", make_check_copy(ws)),
-        search_entry(settings),
+        search_entry(settings, ws.rules.get("own_site", "")),
         describe_image_entry(settings, model, desk),
         text_to_speech_entry(settings, model, files, message),
         *(board.entries() if board else server_entries(settings, trace, user)),
         *file_tools,
         *code_tools,
-        *make_research_entries(model, settings, trace, write=(lambda: make_write_file(files, trace, message).fn) if files is not None else None),
+        *make_research_entries(model, settings, trace, write=(lambda: make_write_file(files, trace, message).fn) if files is not None else None, own_site=ws.rules.get("own_site", ""), guard=guard),
         *memory_entries(settings, lambda: memory_manager(settings, trace, model), user, namespace=ws.id),
     ]
     catalogue = Catalogue(entries, load_skills(), trace, approve)
-    catalogue.leash = make_leash(replace(settings.limits, step_cap=10_000), trace)
+    leash = make_leash(replace(settings.limits, step_cap=10_000), trace)
+    catalogue.leash = lambda name, fn, inputs: guard.hook(stop=False)(name, lambda **a: leash(name, fn, a), inputs)
     return catalogue
 
 
 @closes_its_mcp_links
-def run_main(req: Request, *, settings=default_settings, model=None, trace: Trace | None = None, approve=ask_in_terminal, board=None, attach=(), hooks=()) -> MainResult:
+def run_main(req: Request, *, settings=default_settings, **options) -> MainResult:
+    """One turn. Session 6: the whole turn is one trace in Netra, opened here."""
+    with observability.turn(req, settings) as span:
+        result = _run_main(req, settings=settings, **options)
+        observability.record_research(span, result.trace)
+        return result
+
+
+def _run_main(req: Request, *, settings=default_settings, model=None, trace: Trace | None = None, approve=ask_in_terminal, board=None, attach=(), hooks=()) -> MainResult:
     trace = trace if trace is not None else Trace()
     trace.message = trace.message or uuid.uuid4().hex[:8]
     settings.data_dir.mkdir(parents=True, exist_ok=True)

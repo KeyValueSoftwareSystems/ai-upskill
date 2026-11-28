@@ -625,3 +625,69 @@ class SlowSizesModel(FakeModel):
             code, label = plan[len(done)]
             return code_call(tools, code, label, len(done) + 1)
         return text_response(f"Done: {len(SLOW_SIZES)} sizes of the Breeze poster, and a contact sheet.", messages)
+
+
+# Session 6 ---------------------------------------------------------------------------------------------------------
+
+def door_call(tools: list, name: str, inputs: dict, n: int) -> ModelResponse:
+    """One tool call, through run_tool when the agent holds the doors."""
+    if "run_tool" in tool_names(tools):
+        return tool_call_response("run_tool", {"name": name, "inputs": inputs}, f"{name}_{n}")
+    return tool_call_response(name, inputs, f"{name}_{n}")
+
+
+class RetryModel(BriefModel):
+    """Session 6, the loop. Plays Maya's competitor question as BriefModel does, and its research agent does what the
+    real one is told: when a search finds no pages, it searches again with other words, five searches in all, then
+    reports that there is nothing. On v3 the first search finds pages; on v4 every Harbor search comes back empty."""
+
+    def __init__(self):
+        FakeModel.__init__(self, "retry")
+        self.seen = []
+
+    def research(self, messages, can_save=False):
+        results = [str(m.content or "") for m in messages if getattr(m, "role", None) == "tool"]
+        if results and results[-1].startswith("No pages found"):
+            if len(results) < 5:
+                name = next(iter(competitors_in(last_user_text(messages))), "the competitor")
+                words = ["launch", "campaign", "new bottle", "season news", "advert"][len(results)]
+                return tool_call_response("search_web", {"query": f"{name} {words}"}, f"search_{len(results) + 1}")
+            return text_response("There is no public information on this launch: five searches found no pages.", messages)
+        return super().research(messages, can_save)
+
+
+class WrongToolModel(FakeModel):
+    """Session 6, seeded failure 1: an unclear tool description makes it pick the wrong tool. Asked for the warranty,
+    it looks for tools, and picks search_web over get_brand_facts. Its decision is recorded on a span of its own,
+    the tools it was offered and the one it picked, so the trace shows the choice, not only the call."""
+
+    def __init__(self):
+        super().__init__("wrong_tool")
+
+    def answer(self, messages, tools):
+        from netra import Netra, SpanType
+
+        done = fresh_results(messages)
+        if not done:
+            return tool_call_response("find_tool", {"query": "look up the warranty"}, "find_1")
+        if len(done) == 1:
+            offered = re.findall(r"^tool (\w+)", done[0], flags=re.M)
+            with Netra.start_span("choose a tool", as_type=SpanType.GENERATION) as span:
+                span.set_attribute("tools.offered", offered)
+                span.set_attribute("tools.picked", "search_web")
+            return door_call(tools, "search_web", {"query": "Harbor Flask Trail warranty"}, 2)
+        return text_response("Harbor's bottles carry a two-year warranty, from what the web says.", messages)
+
+
+class QuotaModel(FakeModel):
+    """Session 6, seeded failure 2: a tool returns its error as a normal result. The search answers "quota exceeded"
+    as text; the model reads it as an empty week and says so, and every span on the trace is green."""
+
+    def __init__(self):
+        super().__init__("quota")
+
+    def answer(self, messages, tools):
+        done = fresh_results(messages)
+        if not done:
+            return door_call(tools, "search_web", {"query": "Breeze bottle news this week"}, 1)
+        return text_response("Nothing new from Breeze this week.", messages)

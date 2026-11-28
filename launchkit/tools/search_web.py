@@ -23,9 +23,10 @@ def words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3}
 
 
-def make_search_web(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(TRENDS_DIR,)):
+def make_search_web(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(TRENDS_DIR,), own_site: str | None = None):
+    """own_site: the brand's own site, from its rules.yaml. None when no brand is asking (a check, a script)."""
     if settings.search == "saved":
-        return make_saved_search(settings, pages_dir, top, extra_dirs)
+        return make_saved_search(settings, pages_dir, top, extra_dirs, own_site)
     return make_tavily_search(settings, top)
 
 
@@ -46,12 +47,12 @@ def make_tavily_search(settings, top: int = 2):
         except httpx.HTTPError as error:
             return f"Search failed for {query}: {error}"
         pages = [f"# {r['title']}\nAddress: {r['url']}\n\n{(r.get('raw_content') or r['content'])[:PAGE_CHARS]}" for r in reply.json()["results"]]
-        return "\n\n---\n\n".join(pages) if pages else f"No pages found for {query}."
+        return "\n\n---\n\n".join(pages) if pages else f"No pages found for {query}. Try different words."
 
     return search_web
 
 
-def make_saved_search(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(TRENDS_DIR,)):
+def make_saved_search(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(TRENDS_DIR,), own_site: str | None = None):
     pages = [(path.stem, path.read_text(encoding="utf-8")) for folder in (pages_dir, *extra_dirs) for path in sorted(folder.glob("*.md"))]
 
     def search_web(query: str) -> str:
@@ -60,10 +61,12 @@ def make_saved_search(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(T
         asked = words(query)
         scored = sorted(((len(asked & (words(name.replace("-", " ")) - PAGE_KINDS)) * 5 + len(asked & words(text)), text) for name, text in pages), reverse=True)
         found = [text for score, text in scored[:top] if score > 0]
-        return "\n\n---\n\n".join(found) if found else f"No pages found for {query}."
+        if own_site is not None and settings.agent_version != "v3":
+            found = [text for text in found if own_site not in text]  # v4: research skips the brand's own pages
+        return "\n\n---\n\n".join(found) if found else f"No pages found for {query}. Try different words."
 
     return search_web
 
 
-def search_entry(settings) -> Entry:
-    return Entry("search_web", "search the web and read the pages that come back", "read", make_search_web(settings))
+def search_entry(settings, own_site: str | None = None) -> Entry:
+    return Entry("search_web", "search the web and read the pages that come back", "read", make_search_web(settings, own_site=own_site))

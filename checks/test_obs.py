@@ -1,0 +1,130 @@
+"""Session 6's checks: the loop guard, and the tracing it is seen through. Offline, with the scripted model fake:retry.
+
+    uv run pytest checks/test_obs.py          or: uv run launchkit check obs
+
+Maya asks about Owala's launch. On v3 the first search finds pages. On v4 every Harbor search comes back empty, and the
+research agent searches again with other words, as its instructions say, five times. With LOOP_GUARD=2 the guard stops
+it after two, records loop_guard_triggered, and Maya gets an honest answer. The guard is off on -prd, so its check
+fails there and passes on -solutions; every other check passes on both.
+
+The spans are read from an exporter in memory: nothing is sent to Netra.
+"""
+
+from dataclasses import replace
+
+import pytest
+from opentelemetry import trace as otel
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from launchkit import observability
+from launchkit.agents.main_agent import build_catalogue, run_main
+from launchkit.brands.workspace import load_workspace
+from launchkit.guardrails.loop_guard import GAVE_UP
+from launchkit.settings import settings as defaults
+from launchkit.trace import Trace
+
+ASK = "What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying."
+
+
+@pytest.fixture(scope="module")
+def spans():
+    observability.setup(console=True)
+    exporter = InMemorySpanExporter()
+    otel.get_tracer_provider().add_span_processor(SimpleSpanProcessor(exporter))
+    yield exporter
+    from netra import Netra
+
+    Netra.shutdown()
+
+
+@pytest.fixture
+def turn(settings, spans, request_for):
+    """One of Maya's turns on the scripted model: its result, and the spans it sent."""
+
+    def run(workspace="harbor", version="v4", guard=0, participant="check", ask=ASK):
+        spans.clear()
+        s = replace(settings, model="fake:retry", agent_version=version, loop_guard=guard, participant=participant, search_delay=0)
+        result = run_main(request_for(workspace_id=workspace, text=ask), settings=s, approve=lambda *a: True)
+        finished = spans.get_finished_spans()
+        top = next(span for span in finished if span.name == "turn")
+        return result, top, finished
+
+    return run
+
+
+def test_guard_stops_at_two(turn):
+    """With LOOP_GUARD=2, Harbor on v4 stops after two empty searches, records loop_guard_triggered and says so honestly"""
+    if defaults.loop_guard != 2:
+        pytest.fail(f"LOOP_GUARD is {defaults.loop_guard} (off); set LOOP_GUARD=2 in .env, or in settings, to switch the guard on")
+    result, top, finished = turn(guard=defaults.loop_guard)
+    assert len(result.trace.tool_calls("search_web")) == 2, f"searches: {len(result.trace.tool_calls('search_web'))}, want 2"
+    assert top.attributes["research.searches"] == 2
+    assert top.attributes["loop_guard.triggered"] is True and top.attributes["loop_guard.attempts"] == 2
+    events = [e for span in finished for e in span.events if e.name == "loop_guard_triggered"]
+    assert events and events[0].attributes["tool"] == "search_web" and events[0].attributes["attempts"] == 2
+    assert GAVE_UP in result.reply, f"reply: {result.reply[:200]}"
+
+
+def test_v4_without_guard_loops(turn):
+    """Without the guard, Harbor on v4 searches five times, finds nothing, and the turn says nothing went wrong"""
+    result, top, _ = turn(guard=0)
+    assert top.attributes["research.searches"] == 5
+    assert top.attributes["loop_guard.triggered"] is False
+    assert "no public information" in result.reply.lower()
+
+
+def test_v3_finds_pages(turn):
+    """On v3 the first search finds Owala's pages: one search, and a report with their addresses"""
+    result, top, _ = turn(version="v3")
+    assert top.attributes["research.searches"] == 1
+    assert "Owala" in result.reply and ".com" in result.reply
+
+
+def test_other_brands_unaffected(turn):
+    """On v4 Ember's search still finds pages: the release broke Harbor only"""
+    _, top, _ = turn(workspace="ember")
+    assert top.attributes["research.searches"] == 1
+
+
+def test_main_agent_search_is_guarded(settings):
+    """The guard counts search_web wherever it is called: the main agent's own search stops at two as well"""
+    s = replace(settings, agent_version="v4", loop_guard=2, search_delay=0)
+    trace = Trace()
+    catalogue = build_catalogue(s, trace, lambda *a: True, ws=load_workspace("harbor", s, trace))
+    search = catalogue.entries["search_web"]
+    answers = [catalogue.leash("search_web", search.fn, {"query": "Owala bottle launch"}) for _ in range(3)]
+    assert answers[0].startswith("No pages found") and answers[1:] == [GAVE_UP, GAVE_UP]
+    assert len(trace.tool_calls("search_web")) == 2
+
+
+def test_one_trace_with_ids_and_versions(turn):
+    """One trace per turn: the research agent's spans inside it, and every span carries the conversation, user, brand and versions"""
+    _, top, finished = turn(version="v3")
+    mine = [span for span in finished if span.context.trace_id == top.context.trace_id]
+    assert any(span.name == "research" for span in mine), "the research span is not in the turn's trace"
+    assert len(mine) == len(finished), f"{len(finished) - len(mine)} spans left the turn's trace"
+    want = {"netra.session_id": "check-t1", "netra.user_id": "check-maya", "netra.tenant_id": "harbor", "agent_version": "v3"}
+    for span in mine:
+        got = {key: span.attributes.get(key) for key in want}
+        assert got == want, f"{span.name}: {got}"
+        assert span.attributes.get("prompt_version"), f"{span.name} has no prompt_version"
+
+
+def test_redacted_outside_development():
+    """Outside development, prompts, replies and tool inputs are hidden and keys masked; token counts are kept"""
+    provider, exporter = TracerProvider(), InMemorySpanExporter()
+    provider.add_span_processor(observability.Redact())
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    with provider.get_tracer("check").start_as_current_span("openai.chat", attributes={"gen_ai.prompt.0.content": "Maya's brief"}) as span:
+        span.set_attribute("gen_ai.completion.0.content", "the reply")
+        span.set_attribute("gen_ai.tool.arguments", f'{{"key": "{observability.TEST_SECRET}"}}')
+        span.set_attribute("http.request.header", f"Bearer {observability.TEST_SECRET}")
+        span.set_attribute("gen_ai.usage.prompt_tokens", 120)
+    attributes = exporter.get_finished_spans()[0].attributes
+    assert attributes["gen_ai.prompt.0.content"] == observability.HIDDEN
+    assert attributes["gen_ai.completion.0.content"] == observability.HIDDEN
+    assert attributes["gen_ai.tool.arguments"] == observability.HIDDEN
+    assert observability.TEST_SECRET not in str(dict(attributes))
+    assert attributes["gen_ai.usage.prompt_tokens"] == 120

@@ -30,7 +30,8 @@ def settings(tmp_path, indexed_store):
     workspaces = tmp_path / "workspaces"
     shutil.copytree(ROOT / "workspaces", workspaces)
     shutil.copytree(indexed_store, tmp_path / "data" / "brand-store")
-    return replace(base_settings, workspaces_dir=workspaces, data_dir=tmp_path / "data", image_mode="fake", search="saved", board="local")
+    # agent v3: the build before Session 6's release, which breaks Harbor's research. test_obs.py picks its own version.
+    return replace(base_settings, workspaces_dir=workspaces, data_dir=tmp_path / "data", image_mode="fake", search="saved", board="local", agent_version="v3", loop_guard=0)
 
 
 @pytest.fixture
@@ -138,3 +139,9 @@ def no_gpu_pictures(monkeypatch):
     """Checks never call the GPU picture service, even when a trainee's .env points at it: real-picture checks stand in for LiteLLM."""
     monkeypatch.delenv("IMAGESVC_URL", raising=False)
     monkeypatch.setenv("LAUNCHKIT_IMAGE_PROVIDER", "litellm")
+
+
+@pytest.fixture(autouse=True)
+def no_netra(monkeypatch):
+    """Checks never send spans to Netra, even when a trainee's .env holds the endpoint: Session 6's checks read their own."""
+    monkeypatch.delenv("NETRA_OTLP_ENDPOINT", raising=False)

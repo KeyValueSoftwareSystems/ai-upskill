@@ -2,6 +2,7 @@
 
     uv run python -m launchkit.check_setup             # full check
     uv run python -m launchkit.check_setup --no-image  # skip the paid picture call (LAUNCHKIT_IMAGE_PROVIDER=litellm)
+    uv run python -m launchkit.check_setup --netra     # Session 6: the Netra key, endpoint and MCP server instead of Docker
 
 Pictures are checked on the one provider LAUNCHKIT_IMAGE_PROVIDER picks: gpu (the default), litellm or placeholder.
 Prints one line per check, a one-line fix under anything that fails, and exits
@@ -284,9 +285,72 @@ def check_docker(c: Check) -> None:
         c.skip("not running. Start it in a second terminal with `uv run launchkit sandbox` when the session needs it")
 
 
+def netra_mcp_url(endpoint: str) -> str:
+    return "https://api.eu.getnetra.ai/mcp" if ".eu." in endpoint else "https://api.getnetra.ai/mcp"
+
+
+def check_netra(c: Check) -> None:
+    """Session 6 sends every turn to one shared Netra project, and asks it questions through Netra's MCP server."""
+    import json
+    import shutil
+    import subprocess
+
+    import httpx
+
+    key, endpoint = os.environ.get("NETRA_API_KEY", ""), os.environ.get("NETRA_OTLP_ENDPOINT", "")
+    c.start("Netra key and endpoint (Session 6)")
+    if not key or not endpoint:
+        c.fail("Add NETRA_API_KEY and NETRA_OTLP_ENDPOINT to .env: the trainer shares the session project's key and endpoint")
+        return
+    c.ok(endpoint)
+
+    c.start("A span reaches Netra")
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SpanExportResult
+
+    provider = TracerProvider()
+    with provider.get_tracer("launchkit.check_setup").start_as_current_span("setup check") as span:
+        span.set_attribute("netra.user_id", os.environ.get("LAUNCHKIT_PARTICIPANT", "") or "setup-check")
+    exporter = OTLPSpanExporter(endpoint=endpoint.rstrip("/") + ("" if endpoint.endswith("/v1/traces") else "/v1/traces"), headers={"x-api-key": key}, timeout=CHAT_TIMEOUT)
+    if exporter.export([span]) == SpanExportResult.SUCCESS:
+        c.ok("look for the trace named 'setup check' in the session project")
+    else:
+        c.fail("Netra refused the span: check NETRA_API_KEY, and that the endpoint's region (US or EU) matches the project")
+    exporter.shutdown()
+
+    url = netra_mcp_url(endpoint)
+    c.start("Netra MCP server answers")
+    try:
+        reply = httpx.post(url, timeout=CHAT_TIMEOUT, headers={"x-api-key": key, "Accept": "application/json, text/event-stream"},
+                           json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "launchkit-check", "version": "1"}}})
+        reply.raise_for_status()
+        c.ok(url)
+    except httpx.HTTPError as err:
+        c.fail(f"{url} did not answer ({_said(err)}): check the key and the region")
+        return
+
+    c.start("Netra MCP in Claude Code or Cursor")
+    found = []
+    if shutil.which("claude") and subprocess.run(["claude", "mcp", "get", "netra"], capture_output=True, text=True, timeout=CHAT_TIMEOUT).returncode == 0:
+        found.append("Claude Code")
+    for path in (Path.home() / ".cursor" / "mcp.json", ROOT / ".cursor" / "mcp.json"):
+        try:
+            if "netra" in json.loads(path.read_text()).get("mcpServers", {}):
+                found.append("Cursor")
+                break
+        except (OSError, ValueError):
+            pass
+    if found:
+        c.ok(" and ".join(found))
+    else:
+        c.skip("not added yet: see the README's Session 6 section for the one command (Claude Code) or the mcp.json entry (Cursor)")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check that your LaunchKit setup is ready.")
     parser.add_argument("--no-image", action="store_true", help="skip the paid picture call (LAUNCHKIT_IMAGE_PROVIDER=litellm only)")
+    parser.add_argument("--netra", action="store_true", help="Session 6 only: check the Netra key, endpoint and MCP server")
     args = parser.parse_args(argv)
 
     c = Check()
@@ -315,7 +379,10 @@ def main(argv: list[str] | None = None) -> int:
         check_image(c, api_blocked or ("--no-image" if args.no_image else None))
 
     check_data_dir(c)
-    check_docker(c)
+    if args.netra:
+        check_netra(c)
+    else:
+        check_docker(c)
 
     print()
     if c.failed:

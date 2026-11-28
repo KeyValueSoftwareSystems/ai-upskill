@@ -6,3 +6,6 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 out/
+
+# Session 6: a project-level Cursor MCP config holds the Netra key
+.cursor/mcp.json

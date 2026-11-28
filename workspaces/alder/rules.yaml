@@ -6,3 +6,4 @@ placements:
   feed: ["1080x1080"]
   story: ["1080x1920"]
   poster: ["2480x3508"]
+own_site: alder.example
