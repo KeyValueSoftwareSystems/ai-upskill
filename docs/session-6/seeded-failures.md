@@ -1,12 +1,12 @@
 # Session 6 · The group exercise: three seeded failures (answers)
 
-Run once before the session, on the session project:
+Run once before the session, on the session project (all three checked in Netra in the dry run):
 
 ```
 uv run python scripts/seeded_failures.py         # seeded-1, seeded-2, seeded-3, as development traces
 ```
 
-Each group takes one. They find it in Netra (session id starts with `seeded`), and say what went wrong and what on the
+Each group takes one. They find it in Netra (filter `session_id` contains `seeded`), and say what went wrong and what on the
 trace gave it away. Scripted models make the same mistake every time, so every group finds the same trace.
 
 ## seeded-1 · An unclear tool description picks the wrong tool
@@ -37,8 +37,8 @@ and the trace can both tell is an error, so the span goes red and an Error Rate 
 "Remember: Maya prefers navy." The turn's trace looks complete. Somewhere else in the project is a `save_memory` trace
 on its own: no session, no user, no brand.
 
-**On the trace.** Filter session `seeded-3`: one `turn` span. Search for `save_memory`: a root span, in a trace of its
-own, with none of the turn's ids. Nobody finds it from the turn, and no per-brand view counts it.
+**On the trace.** Filter session `seeded-3`: one `turn` span. Filter span name `save_memory`: a root span, in a trace
+of its own, with no session, user or brand. Nobody finds it from the turn, and no per-brand view counts it.
 
 **The lesson.** Context has to travel. The memory write was taken off a queue by a worker that started from an empty
 context. Carry the context with the job (`opentelemetry.propagate.inject` into the job, `extract` in the worker), or
