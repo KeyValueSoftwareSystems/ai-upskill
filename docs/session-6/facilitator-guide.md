@@ -15,17 +15,40 @@ information". Nothing is red. The guard stops the loop after two and says so; th
 
 ## Before the day
 
-1. **Netra project.** One project for the session. Share `NETRA_API_KEY` and `NETRA_OTLP_ENDPOINT` with participants
-   (US: `https://api.getnetra.ai/telemetry`, EU: `https://api.eu.getnetra.ai/telemetry`). Never in the repo.
-2. **Proxy key.** One shared session key, $30 to $40 budget, at least 600 requests and 1M tokens a minute. A turn is
-   6 to 12 model calls, and 30 people pressing send together is about 300 calls in a minute.
-3. **Dry run, on the session project, the day before:**
-   - `uv run python -m launchkit.check_setup --netra`: every line ok.
-   - `uv run python scripts/traffic.py --minutes 20` and check the dashboards show the jump (`alerts.md`, top half).
-   - `uv run python scripts/seeded_failures.py` once: the three seeded traces, found with `session_id` contains `seeded`.
-   - Ask the MCP question from `docs/obs-1.md` yourself, in Claude Code and in Cursor.
-4. **On the morning:** start `uv run python scripts/traffic.py` (an hour, release at 30 minutes) at least an hour
-   before the session, so the dashboards have both sides of the release. Keep that terminal open.
+1. **Netra projects.** One project per group, eleven in all, on one Netra host. Each group's members get that project's
+   `NETRA_API_KEY`; the endpoint is the same for everyone (`NETRA_OTLP_ENDPOINT`). Never in the repo. Only the topic
+   lead has dashboard access; members see their traces through the Netra MCP server, which takes the same key.
+2. **The keys file.** `data/netra-projects.csv`, git-ignored, one line per group:
+
+   ```
+   # name,api_key
+   group-01,<that project's key>
+   group-02,<...>
+   ```
+
+3. **Proxy budget.** Participants use their own LiteLLM keys for their own turns. The lead's key pays only for one
+   traffic recording, about $0.40 to $0.80 for 30 minutes, and a dry run. A session key with its own small budget ($5)
+   keeps this off anyone's personal quota.
+4. **Record once, the day before** (the lead's terminal, VPN on, `.env` pointing at any one project):
+
+   ```
+   uv run python scripts/traffic.py --minutes 30 --release-at 0.5 --record data/traffic-spans.jsonl
+   uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl      # scripted, free
+   ```
+
+   Check the recording project's dashboards show the jump (`alerts.md`, top half). The recording is already redacted.
+5. **Dry run on one project:** `uv run python -m launchkit.check_setup --netra`, and the MCP question from
+   `docs/obs-1.md` in Claude Code and in Cursor.
+6. **On the morning, into all eleven projects** (no model calls, about a minute):
+
+   ```
+   uv run python scripts/replay.py data/traffic-spans.jsonl --projects data/netra-projects.csv
+   uv run python scripts/replay.py data/seeded-spans.jsonl --projects data/netra-projects.csv
+   ```
+
+   Every project gets the same 30 minutes of Harbor, Ember and Alder, ending now, with the release halfway, and the
+   three seeded traces. A key that fails is listed as FAILED; the others still go. Replay again any time: new ids each
+   time, so it adds traffic, it never overwrites.
 
 ## The 28 minutes
 
