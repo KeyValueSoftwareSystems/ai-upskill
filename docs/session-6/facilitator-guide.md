@@ -5,7 +5,8 @@ One problem, a retry loop, about 28 minutes, then the group exercise. Participan
 
 ## The story in one paragraph
 
-Agent v4 shipped yesterday. One line in it makes research skip the brand's own pages:
+Agent v4 shipped this morning: the replayed traffic puts the release about half an hour before the session. One line
+in it makes research skip the brand's own pages:
 `found = [text for text in found if own_site not in text]` in `launchkit/tools/search_web.py`. Ember and Alder have an
 `own_site` in `rules.yaml`. Harbor's workspace is older and has none, so its `own_site` is `""`, and in Python `"" in
 text` is true for every page: every Harbor search comes back "No pages found … Try different words." The research
@@ -60,7 +61,7 @@ for the agent is on the card (`docs/obs-1.md`).
 | --- | --- | --- | --- | --- |
 | 0–5 | 1 · What is set up | Walk `launchkit/observability.py` top to bottom: the instruments (OPENAI sees the proxy calls, LITELLM would see nothing; THREADING carries the turn into the research agents), ids from the request, the versions, `Redact`. | Read along. | Why each line is there. |
 | 5–10 | 2 · Dashboards | Filter `environment = production` first. Searches per request and research latency by brand, before and after the release. | Optional: ask for Harbor's searches on v3 against v4. | Harbor: mostly 1–3 searches, then 5 every time; research span ~22 s, then ~36 s. Ember and Alder flat near 12 s. |
-| 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. | "Why is Harbor slow since yesterday?", then where the empty searches come from in the repo. | Five empty searches; an honest answer; nothing red; the `own_site` line. |
+| 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. | "Why is Harbor slow since the v4 release?", then where the empty searches come from in the repo. | Five empty searches; an honest answer; nothing red; the `own_site` line. |
 | 15–19 | 4 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, ~54 s. |
 | 19–24 | 5 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, ~30 s, "I couldn't find research for this; here's what I can do without it." |
 | 24–28 | 6 · Discussion | Optional: the trace list filtered on `loop_guard.triggered`. Run the discussion; no alert is set up or shown. | Ask for their traces with `loop_guard.triggered = true`. | The room's answers to the questions in `TICKETS.md`. |
@@ -70,6 +71,9 @@ of their own from step 3 on: pair them with a neighbour from the same group. `ch
 Code or Cursor has the server on the project's address.
 
 ### Step 3: from the trace to the line
+
+`READY-MADE.md` on `-prd` does not explain the bug, on purpose: in the dry run, a participant's agent quoted the first
+version of it as the answer. Keep the explanation in these notes only.
 
 Claude Code or Cursor, with the Netra MCP server **and this repo open in the same window**, can go all the way: from
 the traces (every Harbor `search_web` on v4 answers "No pages found", Ember's don't) to `launchkit/tools/search_web.py`,
