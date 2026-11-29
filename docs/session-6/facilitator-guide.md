@@ -52,14 +52,22 @@ information". Nothing is red. The guard stops the loop after two and says so; th
 
 ## The 28 minutes
 
-| Min | Step | What you do | What they should see |
-| --- | --- | --- | --- |
-| 0–5 | 1 · What is set up | Walk `launchkit/observability.py` top to bottom: the instruments (OPENAI sees the proxy calls, LITELLM would see nothing; THREADING carries the turn into the research agents), ids from the request, the versions, `Redact`. | Why each line is there. |
-| 5–10 | 2 · Dashboards | Have everyone filter `environment = production` first. Show searches per request and research-span latency by brand, before and after the release. | Harbor: mostly 1–3 searches, then 5 every time; research span ~22 s, then ~36 s. Ember and Alder flat near 12 s. |
-| 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. Then the MCP question. | Five empty searches; an honest answer; nothing red. |
-| 15–19 | 4 · Their trace | They send Maya's request and find their own trace. | Development: prompts visible. Five searches, ~54 s. |
-| 19–24 | 5 · The guard | Show `launchkit/guardrails/loop_guard.py` (on screen, about 15 lines). They set `LOOP_GUARD=2`, restart, resend. | Two searches, ~30 s, "I couldn't find research for this; here's what I can do without it." |
-| 24–28 | 6 · Discussion | Show the guard's attributes in the trace list, then run the discussion: what would you alert on? No alert is set up or shown. | `loop_guard.triggered`, `research.searches` as a column; the room's answers to the questions in `TICKETS.md`. |
+The topic lead has the group project's dashboards and shares their screen. Members have the project's key only: they
+send traces from the chat page and read them through their coding agent with the Netra MCP server. Each step's question
+for the agent is on the card (`docs/obs-1.md`).
+
+| Min | Step | Topic lead (screen shared) | Members (their agent) | What they should see |
+| --- | --- | --- | --- | --- |
+| 0–5 | 1 · What is set up | Walk `launchkit/observability.py` top to bottom: the instruments (OPENAI sees the proxy calls, LITELLM would see nothing; THREADING carries the turn into the research agents), ids from the request, the versions, `Redact`. | Read along. | Why each line is there. |
+| 5–10 | 2 · Dashboards | Filter `environment = production` first. Searches per request and research latency by brand, before and after the release. | Optional: ask for Harbor's searches on v3 against v4. | Harbor: mostly 1–3 searches, then 5 every time; research span ~22 s, then ~36 s. Ember and Alder flat near 12 s. |
+| 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. | "Why is Harbor slow since yesterday?", then where the empty searches come from in the repo. | Five empty searches; an honest answer; nothing red; the `own_site` line. |
+| 15–19 | 4 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, ~54 s. |
+| 19–24 | 5 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, ~30 s, "I couldn't find research for this; here's what I can do without it." |
+| 24–28 | 6 · Discussion | Optional: the trace list filtered on `loop_guard.triggered`. Run the discussion; no alert is set up or shown. | Ask for their traces with `loop_guard.triggered = true`. | The room's answers to the questions in `TICKETS.md`. |
+
+**Before the session, check every member's agent can see the project.** A member without the MCP server sees nothing
+of their own from step 3 on: pair them with a neighbour from the same group. `check_setup --netra` fails until Claude
+Code or Cursor has the server on the project's address.
 
 ### Step 3: from the trace to the line
 
@@ -133,4 +141,5 @@ A turn costs about $0.008 to $0.010; cost is not part of the story (v4 is slight
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's turn does not research at all | Their request is not word for word. The short "What is Owala doing…?" alone skipped research a third of the time in testing. |
 | The proxy is slow or down | The checks and the guard work offline: `uv run launchkit check obs`. The traces from the morning's traffic are still in Netra. |
-| The MCP server is not connected for someone | Pair them with a neighbour; the README has both setups. |
+| The MCP server is not connected for someone | Pair them with a neighbour from the same group; the README has both setups. |
+| A member's agent finds no traces, or another group's | Their MCP server uses a different key from their `.env`. Add it again with the group's key. |
