@@ -92,7 +92,7 @@ def setup(console: bool = False):
 
 
 def _named(value: str, settings) -> str:
-    """Everyone sends to one shared project, so a participant's ids start with their name."""
+    """A group shares one project, so a participant's ids start with their name."""
     return f"{settings.participant}-{value}" if settings.participant else value
 
 

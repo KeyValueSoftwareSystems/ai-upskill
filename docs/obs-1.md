@@ -2,34 +2,32 @@
 
 One problem, a retry loop. Nothing to build: read, ask, switch.
 
+Your topic lead shares the dashboards. You look at traces through your coding agent, Claude Code or Cursor, with the
+Netra MCP server connected and this repo open in the same window. Each step below gives the question to ask it; put
+it in your own words if you like.
+
 ## Before you start
 
 ```
-uv run python -m launchkit.check_setup --netra   # key, endpoint, one span reaching the project, the MCP server
+uv run python -m launchkit.check_setup --netra   # key, endpoint, one span reaching your group's project, the MCP server
 uv run launchkit ui                              # the chat page
 ```
 
-In Netra, open the session project. **Filter `environment = production` before anything else**: the room's own runs
-are development traffic, and they would bury the release's effect.
+Check your agent can see the project: "Using Netra, list the five most recent traces in production."
 
-## 2 · The dashboards
+## 2 · The dashboards (the lead's screen)
 
-Look at three things, Harbor against Ember and Alder, before and after the release (`agent_version` v3, then v4):
+Production only. Harbor against Ember and Alder, before and after the release (`agent_version` v3, then v4):
+searches per request, the research span's latency, the turn's latency.
 
-- searches per request: `research.searches` on the turn's span
-- the research span's latency (span name `research`)
-- the turn's latency
+> In production, how many search_web calls did Harbor's turns make on agent_version v3, and on v4? And Ember's?
 
 ## 3 · One trace, and a question
 
-Open one of Harbor's v4 production traces. Expand the `research` span: five `search_web` calls, each "No pages found".
-The prompts are redacted; the count and the timing are not.
+The lead opens a Harbor v4 production trace on screen: five `search_web` calls, each "No pages found". The prompts are
+redacted; the count and the timing are not.
 
-Ask in Claude Code or Cursor, with the Netra MCP server connected:
-
-> Why is Harbor slow since yesterday? Compare Harbor's traces on agent_version v3 and v4 in production.
-
-Then, with this repo open in the same window:
+> Why is Harbor slow since yesterday? Compare Harbor's production traces on agent_version v3 and v4.
 
 > Every Harbor search_web call on v4 returns "No pages found" and Ember's and Alder's don't. What in this repo could do that?
 
@@ -39,23 +37,36 @@ Sign in as Maya at Harbor and send, word for word:
 
 > What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying.
 
-Find your trace: filter session id contains your `LAUNCHKIT_PARTICIPANT`. Development, so the prompts are on it.
+Then:
+
+> Find my latest trace: the session id contains <your name>. How many search_web calls did it make, what did each one
+> return, how long did the turn take, and what was the final answer?
 
 ## 5 · The guard
 
-Set `LOOP_GUARD=2` in `.env`, stop and start `uv run launchkit ui`, send the same request, and open both traces side by
-side. Two searches, not five; about 30 seconds, not 54; and an answer that says it found nothing.
+Set `LOOP_GUARD=2` in `.env`, stop and start `uv run launchkit ui`, and send the same request. Then:
+
+> Compare my last two traces: search_web calls, turn latency, the research span's latency, the final answer, and
+> loop_guard.triggered.
+
+Two searches, not five; about 30 seconds, not 54; and an answer that says it found nothing.
 
 `uv run launchkit check obs` checks the guard offline: red until `LOOP_GUARD=2`.
 
 ## 6 · What would you alert on? (discussion)
 
-On the guarded trace's turn span: `loop_guard.triggered = true`, `loop_guard.attempts = 2`, `research.searches = 2`.
-The `loop_guard_triggered` event is on the `search_web` span where the guard stopped. In the trace list, filter
-metadata `loop_guard.triggered` equals `true`, and add `research.searches` as a column.
+> Which of my traces have loop_guard.triggered = true? Show loop_guard.attempts and research.searches on the turn span,
+> and the loop_guard_triggered event.
 
 Then the room discusses, with the questions in `TICKETS.md`, step 6: which signal should have warned you before Maya
 did, and what still tells you the tool is broken once the guard hides the slowness. No alert is set up today.
+
+## If your agent gets lost
+
+- Name the fields: `session_id`, `tenant_id` (the brand), `environment`, and metadata `agent_version`,
+  `research.searches`, `loop_guard.triggered`.
+- Give it a time range: "in the last hour".
+- Ask for a trace by id: the lead can read one off their screen.
 
 ## What this card does not do
 

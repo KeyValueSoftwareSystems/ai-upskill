@@ -30,16 +30,18 @@ Each branch contains the previous branch's solution. Fall behind, check out the 
 
 ## Session 6
 
-Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool, and everyone sends to one shared project. Harbor
+Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool. Each group has its own Netra project: the topic
+lead has its dashboards, and everyone in the group sends to it with the group's key and looks at traces through the
+Netra MCP server in Claude Code or Cursor. Harbor
 says LaunchKit has been slow since yesterday's release; the room finds out why from the traces, sees it with its own
 request, and switches on the loop guard. Nothing is built: read `TICKETS.md`, write your decisions in `DECISIONS.md`,
 and see what is already built in `READY-MADE.md`. The card is `docs/obs-1.md`.
 
-Add these to `.env` (the trainer shares the key and the endpoint; never commit them):
+Add these to `.env` (your topic lead shares your group's key and the endpoint; never commit them):
 
 ```
 NETRA_API_KEY=...
-NETRA_OTLP_ENDPOINT=https://api.getnetra.ai/telemetry      # EU project: https://api.eu.getnetra.ai/telemetry
+NETRA_OTLP_ENDPOINT=https://<netra host>/telemetry          # the endpoint your topic lead shares
 NETRA_ENV=development
 LAUNCHKIT_PARTICIPANT=yourname                             # every id you send starts with it
 LAUNCHKIT_SEARCH=saved
@@ -57,13 +59,14 @@ uv run launchkit check obs                       # the guard's check, offline. R
 
 ### The Netra MCP server
 
-Step 3 asks Netra questions from your coding agent. Use the same key, and the URL for the project's region:
-`https://api.getnetra.ai/mcp` (US) or `https://api.eu.getnetra.ai/mcp` (EU).
+**Needed before the day:** it is how you see your own traces, from step 3 on. Use your group's key, and the MCP URL on
+the same host as your endpoint: the endpoint with `/telemetry` replaced by `/mcp` (for example
+`https://api.getnetra.ai/mcp`). `check_setup --netra` prints the exact URL.
 
 Claude Code, once, in a terminal:
 
 ```
-claude mcp add netra --transport http https://api.getnetra.ai/mcp --header "x-api-key: <NETRA_API_KEY>"
+claude mcp add netra --transport http https://<netra host>/mcp --header "x-api-key: <NETRA_API_KEY>"
 claude mcp list                                  # netra: connected
 ```
 
@@ -74,7 +77,7 @@ check Settings → MCP shows netra with its tools:
 {
   "mcpServers": {
     "netra": {
-      "url": "https://api.getnetra.ai/mcp",
+      "url": "https://<netra host>/mcp",
       "headers": { "x-api-key": "<NETRA_API_KEY>" }
     }
   }
@@ -89,7 +92,8 @@ A `.cursor/mcp.json` inside the repo holds your key: keep it out of git.
 | --- | --- |
 | `Netra key and endpoint ... FAIL` | Add `NETRA_API_KEY` and `NETRA_OTLP_ENDPOINT` to `.env`. |
 | `Netra refused the span` | The key is wrong, or the endpoint's region (US or EU) is not the project's. |
-| Your traces are not in the project | Check `NETRA_OTLP_ENDPOINT` is set in the `.env` the chat page reads, restart `uv run launchkit ui`, and filter on your name, in development. |
+| Your agent cannot find your traces | Check `NETRA_OTLP_ENDPOINT` and your group's `NETRA_API_KEY` are in the `.env` the chat page reads, restart `uv run launchkit ui`, and ask for session id contains your name, in development, in the last hour. |
+| Your agent sees another group's traces, or none at all | The MCP server was added with a different key from the one in `.env`. Add it again with your group's key. |
 | Harbor's first search finds pages | `AGENT_VERSION` is v3. The session runs v4: remove the line, or set `AGENT_VERSION=v4`. |
 | Searches go to the web, or say "Search is not set up" | Set `LAUNCHKIT_SEARCH=saved`. |
 | The MCP server is not listed in Claude Code or Cursor | Run the `claude mcp add` line again, or check `mcp.json` is valid JSON, and restart the editor. |

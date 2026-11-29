@@ -293,7 +293,7 @@ def netra_mcp_url(endpoint: str) -> str:
 
 
 def check_netra(c: Check) -> None:
-    """Session 6 sends every turn to one shared Netra project, and asks it questions through Netra's MCP server."""
+    """Session 6 sends every turn to the group's Netra project, and members see their traces through Netra's MCP server."""
     import json
     import shutil
     import subprocess
@@ -303,7 +303,7 @@ def check_netra(c: Check) -> None:
     key, endpoint = os.environ.get("NETRA_API_KEY", ""), os.environ.get("NETRA_OTLP_ENDPOINT", "")
     c.start("Netra key and endpoint (Session 6)")
     if not key or not endpoint:
-        c.fail("Add NETRA_API_KEY and NETRA_OTLP_ENDPOINT to .env: the trainer shares the session project's key and endpoint")
+        c.fail("Add NETRA_API_KEY and NETRA_OTLP_ENDPOINT to .env: your topic lead shares your group's key and the endpoint")
         return
     c.ok(endpoint)
 
@@ -335,19 +335,20 @@ def check_netra(c: Check) -> None:
 
     c.start("Netra MCP in Claude Code or Cursor")
     found = []
-    if shutil.which("claude") and subprocess.run(["claude", "mcp", "get", "netra"], capture_output=True, text=True, timeout=CHAT_TIMEOUT).returncode == 0:
+    # Matched by the server's address, not its name: any name works.
+    if shutil.which("claude") and url in subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60).stdout:
         found.append("Claude Code")
     for path in (Path.home() / ".cursor" / "mcp.json", ROOT / ".cursor" / "mcp.json"):
         try:
-            if "netra" in json.loads(path.read_text()).get("mcpServers", {}):
+            if any(server.get("url") == url for server in json.loads(path.read_text()).get("mcpServers", {}).values()):
                 found.append("Cursor")
                 break
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             pass
     if found:
         c.ok(" and ".join(found))
     else:
-        c.skip("not added yet: see the README's Session 6 section for the one command (Claude Code) or the mcp.json entry (Cursor)")
+        c.fail(f"Not added yet, and it is how you see your traces. Claude Code: claude mcp add netra --transport http {url} --header \"x-api-key: <your key>\". Cursor: the mcp.json entry in the README")
 
 
 def main(argv: list[str] | None = None) -> int:
