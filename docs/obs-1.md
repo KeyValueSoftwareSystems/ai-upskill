@@ -1,4 +1,4 @@
-# Card · Harbor is slow since yesterday
+# Card · Harbor is slow since this morning's release
 
 One problem, a retry loop. Nothing to build: read, ask, switch.
 
@@ -20,14 +20,15 @@ Check your agent can see the project: "Using Netra, list the five most recent tr
 Production only. Harbor against Ember and Alder, before and after the release (`agent_version` v3, then v4):
 searches per request, the research span's latency, the turn's latency.
 
-> In production, how many search_web calls did Harbor's turns make on agent_version v3, and on v4? And Ember's?
+> In production, how many search_web calls does a Harbor turn make on average on agent_version v3, and on v4? Use
+> research.searches on the turn span (the root span named turn). And Ember's?
 
 ## 3 · One trace, and a question
 
 The lead opens a Harbor v4 production trace on screen: five `search_web` calls, each "No pages found". The prompts are
 redacted; the count and the timing are not.
 
-> Why is Harbor slow since yesterday? Compare Harbor's production traces on agent_version v3 and v4.
+> Why is Harbor slow since the v4 release? Compare Harbor's production traces on agent_version v3 and v4.
 
 > Every Harbor search_web call on v4 returns "No pages found" and Ember's and Alder's don't. What in this repo could do that?
 

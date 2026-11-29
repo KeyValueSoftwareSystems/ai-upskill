@@ -196,7 +196,7 @@ def run_main(req: Request, *, settings=default_settings, **options) -> MainResul
     """One turn. Session 6: the whole turn is one trace in Netra, opened here."""
     with observability.turn(req, settings) as span:
         result = _run_main(req, settings=settings, **options)
-        observability.record_research(span, result.trace)
+        observability.record_turn(span, result)
         return result
 
 

@@ -99,8 +99,9 @@ def test_main_agent_search_is_guarded(settings):
 
 
 def test_one_trace_with_ids_and_versions(turn):
-    """One trace per turn: the research agent's spans inside it, and every span carries the conversation, user, brand and versions"""
-    _, top, finished = turn(version="v3")
+    """One trace per turn: the request and reply on its top span, the research agent's spans inside it, and every span carries the conversation, user, brand and versions"""
+    result, top, finished = turn(version="v3")
+    assert top.attributes.get("input") == ASK and top.attributes.get("output") == result.reply, "the turn's span lacks the request or the reply"
     mine = [span for span in finished if span.context.trace_id == top.context.trace_id]
     assert any(span.name == "research" for span in mine), "the research span is not in the turn's trace"
     assert len(mine) == len(finished), f"{len(finished) - len(mine)} spans left the turn's trace"

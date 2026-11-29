@@ -1,15 +1,15 @@
 # What is already built
 
-Nothing is built in the room in Session 6. Tracing is set up the way production needs it, the release that broke
-Harbor is in the code, and the guard is there, off. The room reads, asks and switches. This table says what each piece
+Nothing is built in the room in Session 6. Tracing is set up the way production needs it, this morning's release (agent
+v4) is in the code, and the guard is there, off. The room reads, asks and switches. This table says what each piece
 is and what it serves.
 
 | File | What it is | Serves |
 | --- | --- | --- |
-| `launchkit/observability.py` | **What the lead walks through.** `setup()` starts Netra once: the AGNO, OPENAI and THREADING instruments, content by environment. `turn()` opens one span per turn and puts the conversation, user and brand on it from the signed-in request, and the prompt and agent versions. `Stamp` copies those onto every span, the model calls' included. `Redact` cleans each span as it ends, just before Netra sends it: outside development it hides prompts, replies and tool inputs, and masks anything shaped like a key. `record_research` puts `research.searches` and the guard's mark on the turn's span. | step 1, all |
+| `launchkit/observability.py` | **What the lead walks through.** `setup()` starts Netra once: the AGNO, OPENAI and THREADING instruments, content by environment. `turn()` opens one span per turn and puts the conversation, user and brand on it from the signed-in request, and the prompt and agent versions. `Stamp` copies those onto every span, the model calls' included. `Redact` cleans each span as it ends, just before Netra sends it: outside development it hides prompts, replies and tool inputs, and masks anything shaped like a key. The turn's span carries the request and the reply (redacted outside development); `record_turn` adds `research.searches` and the guard's mark. | step 1, all |
 | `launchkit/agents/main_agent.py` | `run_main` opens the turn's trace around the turn. `build_catalogue` makes one loop guard per turn and puts it on every `search_web` call, the main agent's own included. | all |
 | `launchkit/orchestration/research_team.py` | The research agent: its own `research` span inside the turn's trace, one search per model message (`parallel_tool_calls=False`), and the instruction "try at least five different searches before you report that there is nothing". | steps 2 to 5 |
-| `launchkit/tools/search_web.py` | **The release.** v4 adds one line: research skips the brand's own pages, `found = [text for text in found if own_site not in text]`. Ember and Alder have an `own_site` in `rules.yaml`; Harbor's workspace is older and has none, so it is `""`, and `"" in text` is true for every page. An empty search answers "No pages found for … Try different words." Each search waits `LAUNCHKIT_SEARCH_DELAY` seconds, as long as a real one. | steps 2 to 4 |
+| `launchkit/tools/search_web.py` | The search tool. In this session it reads the saved pages, and each search waits `LAUNCHKIT_SEARCH_DELAY` seconds, as long as a real one. An empty search answers "No pages found for … Try different words." | steps 2 to 4 |
 | `launchkit/guardrails/loop_guard.py` | **The guard.** When the same tool comes back empty `LOOP_GUARD` times in a row, it records `loop_guard_triggered` with the tool and the attempts, sets `loop_guard.triggered` and `loop_guard.attempts`, and answers "I couldn't find research for this; here's what I can do without it." A research agent stops there; the main agent gets that answer. Off when `LOOP_GUARD=0`. | step 5 |
 | `launchkit/skills/competitor_research/skill.md` | "Always use research_many for competitor questions": the research agent searches, never the main agent. | all |
 | `launchkit/settings.py` | `AGENT_VERSION` (v4), `PROMPT_VERSION`, `LAUNCHKIT_PARTICIPANT`, `LOOP_GUARD`. | all |

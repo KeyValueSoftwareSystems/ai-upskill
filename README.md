@@ -33,7 +33,7 @@ Each branch contains the previous branch's solution. Fall behind, check out the 
 Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool. Each group has its own Netra project: the topic
 lead has its dashboards, and everyone in the group sends to it with the group's key and looks at traces through the
 Netra MCP server in Claude Code or Cursor. Harbor
-says LaunchKit has been slow since yesterday's release; the room finds out why from the traces, sees it with its own
+says LaunchKit has been slow since this morning's release; the room finds out why from the traces, sees it with its own
 request, and switches on the loop guard. Nothing is built: read `TICKETS.md`, write your decisions in `DECISIONS.md`,
 and see what is already built in `READY-MADE.md`. The card is `docs/obs-1.md`.
 

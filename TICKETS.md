@@ -4,11 +4,11 @@ Since Session 5, LaunchKit runs code in a sandbox and keeps long jobs alive. Eve
 Netra (getnetra.ai), an OpenTelemetry tool: what the agent did, in what order, how long each step took, what it cost,
 and for whom. Each group has its own Netra project, and everyone in the group sends to it with the group's key.
 
-Yesterday LaunchKit shipped a release, agent v4. This morning Harbor's team says LaunchKit has gone slow.
+This morning LaunchKit shipped a release, agent v4. Within the hour Harbor's team says LaunchKit has gone slow.
 
 ## The ticket
 
-> Maya, Harbor: "Since yesterday, every competitor question takes ages, and the answers say there's nothing out there.
+> Maya, Harbor: "Since this morning, every competitor question takes ages, and the answers say there's nothing out there.
 > There is: Owala launched a new bottle last week. Ember and Alder say theirs are fine."
 
 Find out why from the traces, see it happen with your own request, and turn on the guard that stops it.
@@ -29,7 +29,7 @@ open in the same window, so it can read the code too.
 2. **The dashboards (the lead's screen, 5 minutes).** Production only: your own runs are development traffic. Since
    the release, Harbor's searches per request and its research latency have jumped. Ember and Alder have not moved.
 3. **One trace, and a question (5 minutes).** The lead opens a Harbor v4 trace on screen. You ask your agent why Harbor
-   is slow since yesterday, then where the empty searches come from in this repo.
+   is slow since the v4 release, then where the empty searches come from in this repo.
 4. **Your own trace (4 minutes).** Send Maya's request from the chat page, then ask your agent for your trace.
 5. **The guard (5 minutes).** The lead shows the loop guard. Switch it on with `LOOP_GUARD=2`, restart, send the same
    request, and ask your agent to compare your two traces.
@@ -59,8 +59,8 @@ whether all of it works. Without the MCP server you cannot see your own traces, 
 then 5 every time. The research span's latency: about 22 seconds, then about 36; Ember's and Alder's stay near 12. The
 turn's latency moves too, from about 36 seconds to about 46: less, because the rest of the turn does not change.
 
-**Ask your agent the same, if you want to check.** "In production, how many search_web calls did Harbor's turns make on
-agent_version v3, and on v4?"
+**Ask your agent the same, if you want to check.** "In production, how many search_web calls does a Harbor turn make on
+average on agent_version v3, and on v4? Use research.searches on the turn span."
 
 **Decision to write down.** Which of these would you put on a wall screen, and which would you only look at when
 something is wrong?
@@ -78,8 +78,8 @@ final answer is polite and honest: there is nothing out there. Nothing on the tr
 Production traces carry no prompts or replies: outside development they are redacted. The tool's name, its timing and
 the count are all you need.
 
-**Ask your agent.** "Why is Harbor slow since yesterday? Compare Harbor's production traces on agent_version v3 and
-v4." Then: "Every Harbor search_web call on v4 returns 'No pages found' and Ember's and Alder's don't. What in this repo
+**Ask your agent.** "Why is Harbor slow since the v4 release? Compare Harbor's production traces on agent_version v3
+and v4." Then: "Every Harbor search_web call on v4 returns 'No pages found' and Ember's and Alder's don't. What in this repo
 could do that?" Write down what it found and how sure it sounded.
 
 **Decision to write down.** The instruction "try at least five different searches" was fine until a tool broke. Whose

@@ -104,6 +104,7 @@ def turn(req, settings):
         Netra.set_session_id(_named(req.session_id, settings))
         Netra.set_user_id(_named(req.user_id, settings))
         Netra.set_tenant_id(req.workspace_id)
+        Netra.set_input(req.text)  # the request, as Maya typed it; redacted outside development
         carried = context.get_current()
         for key, value in {"prompt_version": settings.prompt_version, "agent_version": settings.agent_version}.items():
             span.set_attribute(key, value)
@@ -115,9 +116,11 @@ def turn(req, settings):
             context.detach(token)
 
 
-def record_research(span, trace):
-    """On the turn's top span, so the trace list can show and filter them: how many searches the turn made,
-    and whether the loop guard stopped one."""
+def record_turn(span, result):
+    """On the turn's top span: the reply (redacted outside development), and, so the trace list can show and filter
+    them, how many searches the turn made and whether the loop guard stopped one."""
+    Netra.set_output(result.reply or "")
+    trace = result.trace
     span.set_attribute("research.searches", len(trace.tool_calls("search_web")))
     stopped = [re.search(r"(\d+) times", e.detail["reason"]) for e in trace.events if e.kind == "stop" and e.detail["reason"].startswith("loop guard")]
     span.set_attribute("loop_guard.triggered", bool(stopped))
