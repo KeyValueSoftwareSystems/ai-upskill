@@ -48,14 +48,14 @@ side. Two searches, not five; about 30 seconds, not 54; and an answer that says 
 
 `uv run launchkit check obs` checks the guard offline: red until `LOOP_GUARD=2`.
 
-## 6 · What you would alert on
+## 6 · What would you alert on? (discussion)
 
 On the guarded trace's turn span: `loop_guard.triggered = true`, `loop_guard.attempts = 2`, `research.searches = 2`.
 The `loop_guard_triggered` event is on the `search_web` span where the guard stopped. In the trace list, filter
 metadata `loop_guard.triggered` equals `true`, and add `research.searches` as a column.
 
-Then open Alerts: **Harbor research latency (Session 6)** and **Loop guard firing (Session 6)**. Read each one's filters.
-Why does the first watch the research span and not the whole turn?
+Then the room discusses, with the questions in `TICKETS.md`, step 6: which signal should have warned you before Maya
+did, and what still tells you the tool is broken once the guard hides the slowness. No alert is set up today.
 
 ## What this card does not do
 

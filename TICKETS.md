@@ -30,8 +30,8 @@ setting.
 4. **Your own trace (4 minutes).** Send Maya's request from the chat page and find your trace by your name.
 5. **The guard (5 minutes).** The lead shows the loop guard. Switch it on with `LOOP_GUARD=2`, restart, send the same
    request, and put the two traces side by side.
-6. **What you would alert on (4 minutes).** Find the guard's mark on your trace, and the two alerts: Harbor's research
-   latency, and the guard firing.
+6. **What would you alert on? (4 minutes, discussion).** Find the guard's mark on your trace, then discuss which signal
+   should have warned you before Maya did.
 
 Maya's request, word for word, everywhere in this session:
 
@@ -111,21 +111,20 @@ to your step 4 trace.
 
 ---
 
-## Step 6 · What you would alert on
+## Step 6 · What would you alert on? (discussion)
 
-**What to look for.** On your guarded trace: `loop_guard.triggered = true` and `loop_guard.attempts = 2` on the turn's
-span, `research.searches = 2`, and the `loop_guard_triggered` event on the span where the guard stopped. In the trace
-list, filter on `loop_guard.triggered` and add `research.searches` as a column.
+**What to look for first.** On your guarded trace: `loop_guard.triggered = true` and `loop_guard.attempts = 2` on the
+turn's span, `research.searches = 2`, and the `loop_guard_triggered` event on the span where the guard stopped. In the
+trace list, filter on `loop_guard.triggered` and add `research.searches` as a column.
 
-The lead's alerts, both on production only:
+**Then discuss, as a room.** Nobody sets an alert up today. Use what you saw in steps 2 to 5:
 
-- **Harbor's research latency.** The research span averaging over 30 seconds over 10 minutes. On v3 it runs about 22
-  seconds, on v4 about 36. It fires on v4 traffic and stays quiet on v3.
-- **The guard firing.** More than 3 turns with `loop_guard.triggered = true` in 10 minutes. It is what you would watch once
-  the guard is on: the loop is stopped, but the tool is still broken.
-
-The first alert the lead tried was on the turn's latency, and it never fired. Ask why before you read
-`READY-MADE.md`.
+- Maya found this problem, not LaunchKit. Which signal from step 2 would have told you first, and what threshold
+  would you pick: Harbor's turn latency, its research span's latency, or its searches per request?
+- The release slowed the research span by about 2.4 times and the whole turn by about 1.4. What does that do to an
+  alert on the turn's latency?
+- Once the guard is on, Harbor's latency looks normal again. What would still tell you the tool is broken?
+- Production only, or development too? Everyone in this room sent slow Harbor turns today.
 
 **Decision to write down.** Alert on latency, or on the guard firing? Name what each one catches that the other misses.
 

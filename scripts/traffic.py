@@ -2,7 +2,7 @@
 
     uv run python scripts/traffic.py                        # an hour of traffic across Harbor, Ember and Alder; the v4 release halfway
     uv run python scripts/traffic.py --minutes 20 --release-at 0.4
-    uv run python scripts/traffic.py --harbor-v4-live 12    # now: 12 of Harbor's v4 turns, to fire the latency alert
+    uv run python scripts/traffic.py --harbor-v4-live 12    # now: 12 of Harbor's v4 turns, for fresh traces
 
 Harbor's team is researching competitors for the Tidal launch, so Harbor's traffic is competitor questions. Ember and
 Alder ask competitor questions too, and some ordinary jobs. A few turns fail the way production does, a model call

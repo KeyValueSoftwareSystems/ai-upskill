@@ -14,7 +14,7 @@ is and what it serves.
 | `launchkit/skills/competitor_research/skill.md` | "Always use research_many for competitor questions": the research agent searches, never the main agent. | all |
 | `launchkit/settings.py` | `AGENT_VERSION` (v4), `PROMPT_VERSION`, `LAUNCHKIT_PARTICIPANT`, `LOOP_GUARD`. | all |
 | `samples/pages/` | The saved pages search reads: the bottle brands' launches for Harbor, and four made-up competitors for Ember (coffee) and Alder (cookware). Test data. | all |
-| `scripts/traffic.py` | An hour of production traffic on the real model: Harbor, Ember and Alder, several people each, about 3% of turns failing on a model timeout, every brand moving from v3 to v4 halfway. `--harbor-v4-live N` sends N of Harbor's v4 turns now, for the research-latency alert. | steps 2, 3, 6 |
+| `scripts/traffic.py` | An hour of production traffic on the real model: Harbor, Ember and Alder, several people each, about 3% of turns failing on a model timeout, every brand moving from v3 to v4 halfway. `--harbor-v4-live N` sends N of Harbor's v4 turns now, for fresh traces. | steps 2, 3 |
 | `scripts/seeded_failures.py` | The group exercise: a vague tool description that picks the wrong tool, an error returned as normal text, and a span with no parent. | group exercise |
 | `launchkit/adapters/fakes.py` | `fake:retry` plays Maya's question offline, retrying as the real research agent does. `fake:wrong_tool` and `fake:quota` play two of the seeded failures. | checks, group exercise |
 | `launchkit/check_setup.py` | `--netra`: the key and endpoint, one span reaching the session project, the MCP server answering, and whether Claude Code or Cursor has it. | before the day |
@@ -45,12 +45,3 @@ Measured on the real model through the proxy, one turn at a time, with each sear
 
 The turn slows by about 1.4 times, the research span by about 2.4: most of a turn is the main agent's own work, which
 the release does not touch. That is why the dashboards lead with searches per request and the research span.
-
-## Why the alert watches the research span, not the turn
-
-The first alert was Harbor's average turn latency above 50 seconds, from the one-at-a-time numbers above. It never fired.
-With three brands' traffic running at once, Harbor's v4 turns averaged 45 to 49 seconds, not 54; and even while Harbor
-alone sent v4 turns at 50 to 54 seconds, the 10-minute average held at 49, because the window still held the slower
-traffic before it. A threshold low enough to fire (about 43 seconds) sat within a few seconds of v3's own peaks. The
-research span moves from about 22 seconds to about 36 whatever else is running, because the release changes nothing
-else: 30 seconds sits clear of both. Alert on the part that changed, not on the total it is diluted in.
