@@ -2,6 +2,7 @@
 
     uv run python scripts/seeded_failures.py              # all three, as development traces named seeded-1 to seeded-3
     uv run python scripts/seeded_failures.py --only 2
+    uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl   # for replay.py, to every project
 
 1  An unclear tool description picks the wrong tool. Maya asks for the warranty. search_web's description says it
    "looks up anything", get_brand_facts' says only "facts", and the model picks search_web and answers from the web.
@@ -36,6 +37,7 @@ from launchkit.agents import main_agent  # noqa: E402
 from launchkit.brands.request import Request  # noqa: E402
 from launchkit.settings import settings  # noqa: E402
 from launchkit.tools.catalogue import Entry  # noqa: E402
+from scripts.replay import record_to  # noqa: E402
 
 BASE = replace(settings, agent_version="v3", search="saved", search_delay=0, board="local", image_mode="fake", loop_guard=0)
 
@@ -98,13 +100,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Session 6: the group exercise's three seeded failures.")
     parser.add_argument("--only", type=int, choices=list(FAILURES))
     parser.add_argument("--console", action="store_true", help="send nothing to Netra: spans go to the console")
+    parser.add_argument("--record", type=Path, metavar="FILE", help="also keep every span in FILE, for scripts/replay.py")
     args = parser.parse_args()
     if args.console:
         os.environ.pop("NETRA_OTLP_ENDPOINT", None)
-        observability.setup(console=True)
     elif not (os.environ.get("NETRA_API_KEY") and os.environ.get("NETRA_OTLP_ENDPOINT")):
         print("Add NETRA_API_KEY and NETRA_OTLP_ENDPOINT to .env first (or pass --console for a dry run).")
         return 1
+    observability.setup(console=args.console)
+    if args.record:
+        record_to(args.record)
     try:
         for number in [args.only] if args.only else FAILURES:
             FAILURES[number]()

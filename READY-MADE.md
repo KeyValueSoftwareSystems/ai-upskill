@@ -15,6 +15,7 @@ is and what it serves.
 | `launchkit/settings.py` | `AGENT_VERSION` (v4), `PROMPT_VERSION`, `LAUNCHKIT_PARTICIPANT`, `LOOP_GUARD`. | all |
 | `samples/pages/` | The saved pages search reads: the bottle brands' launches for Harbor, and four made-up competitors for Ember (coffee) and Alder (cookware). Test data. | all |
 | `scripts/traffic.py` | An hour of production traffic on the real model: Harbor, Ember and Alder, several people each, about 3% of turns failing on a model timeout, every brand moving from v3 to v4 halfway. `--harbor-v4-live N` sends N of Harbor's v4 turns now, for fresh traces. | steps 2, 3 |
+| `scripts/replay.py` | Sends a recording of production traffic (`traffic.py --record`) or of the seeded failures (`seeded_failures.py --record`) to one Netra project, or to every group's from a git-ignored `name,api_key` CSV. New ids, the same traces, times moved to end now. No model calls, so eleven projects cost what one recording costs. | before the day |
 | `scripts/seeded_failures.py` | The group exercise: a vague tool description that picks the wrong tool, an error returned as normal text, and a span with no parent. | group exercise |
 | `launchkit/adapters/fakes.py` | `fake:retry` plays Maya's question offline, retrying as the real research agent does. `fake:wrong_tool` and `fake:quota` play two of the seeded failures. | checks, group exercise |
 | `launchkit/check_setup.py` | `--netra`: the key and endpoint, one span reaching the session project, the MCP server answering, and whether Claude Code or Cursor has it. | before the day |

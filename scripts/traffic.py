@@ -3,6 +3,7 @@
     uv run python scripts/traffic.py                        # an hour of traffic across Harbor, Ember and Alder; the v4 release halfway
     uv run python scripts/traffic.py --minutes 20 --release-at 0.4
     uv run python scripts/traffic.py --harbor-v4-live 12    # now: 12 of Harbor's v4 turns, for fresh traces
+    uv run python scripts/traffic.py --minutes 30 --record data/traffic-spans.jsonl   # and keep every span, for replay.py
 
 Harbor's team is researching competitors for the Tidal launch, so Harbor's traffic is competitor questions. Ember and
 Alder ask competitor questions too, and some ordinary jobs. A few turns fail the way production does, a model call
@@ -10,6 +11,9 @@ that times out. Every brand moves from v3 to v4 at the release; only Harbor's re
 
 Needs NETRA_API_KEY and NETRA_OTLP_ENDPOINT in .env, and the VPN for the model proxy. --console sends nothing: spans go
 to the console, for a dry run with a scripted model (--model fake:retry).
+
+--record keeps every span as it is sent, already redacted, so scripts/replay.py can send the same traffic to every
+group's project without calling the model again.
 """
 
 import argparse
@@ -33,6 +37,7 @@ from launchkit import observability  # noqa: E402
 from launchkit.agents.main_agent import run_main  # noqa: E402
 from launchkit.brands.request import Request  # noqa: E402
 from launchkit.settings import settings  # noqa: E402
+from scripts.replay import record_to  # noqa: E402
 
 ASK = "What is {name} doing for its {what} this season? I want their message, channels and what to avoid copying."
 BRANDS = {
@@ -101,14 +106,17 @@ def main() -> int:
     parser.add_argument("--harbor-v4-live", type=int, metavar="N", help="send N of Harbor's v4 turns now, then stop")
     parser.add_argument("--model", help="a scripted model for a dry run, such as fake:retry")
     parser.add_argument("--console", action="store_true", help="send nothing to Netra: spans go to the console")
+    parser.add_argument("--record", type=Path, metavar="FILE", help="also keep every span in FILE, for scripts/replay.py")
     args = parser.parse_args()
 
     if args.console:
         os.environ.pop("NETRA_OTLP_ENDPOINT", None)
-        observability.setup(console=True)
     elif not (os.environ.get("NETRA_API_KEY") and os.environ.get("NETRA_OTLP_ENDPOINT")):
         print("Add NETRA_API_KEY and NETRA_OTLP_ENDPOINT to .env first (or pass --console for a dry run).")
         return 1
+    observability.setup(console=args.console)
+    if args.record:
+        record_to(args.record)
 
     start = time.monotonic()
     if args.harbor_v4_live:
