@@ -1,5 +1,8 @@
 # Session 6 · Dashboards and alerts
 
+The session does not use alerts live: step 6 is a discussion. The dashboards below are for step 2. The alerts were built
+and tested in the dry run, and are background for steering the discussion; show them after it, or not at all.
+
 Everything here was checked against the session project through Netra's MCP server (the same queries the UI's widgets
 and alert editor build). Where the UI's labels differ from the field names below, the field names are what to look for.
 
@@ -86,9 +89,9 @@ Most of a turn is the main agent's own work, which the release does not touch, s
 The research span is the part that changed: about 22 seconds on v3 and 36 on v4 whatever else is running. Alert on the
 part that changed. Ask the room why the turn alert failed before showing them this.
 
-## To fire alert 1 live
+## How alert 1 was tested in the dry run
 
-At a quiet moment (start of step 5), in the lead's terminal:
+In the lead's terminal:
 
 ```
 uv run python scripts/traffic.py --harbor-v4-live 30

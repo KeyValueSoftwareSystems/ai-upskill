@@ -21,11 +21,7 @@ information". Nothing is red. The guard stops the loop after two and says so; th
    6 to 12 model calls, and 30 people pressing send together is about 300 calls in a minute.
 3. **Dry run, on the session project, the day before:**
    - `uv run python -m launchkit.check_setup --netra`: every line ok.
-   - `uv run python scripts/traffic.py --minutes 20` and check the dashboards show the jump (`alerts.md`).
-   - `uv run python scripts/traffic.py --harbor-v4-live 30` and **check "Harbor research latency (Session 6)" fires**,
-     and stayed quiet through the v3 part of the traffic. If v3's research span runs close to 30 seconds on the day's
-     proxy, move the threshold, and the numbers in `TICKETS.md`, before the session.
-   - Switch both alerts' contact point from the lead's test email to the session channel.
+   - `uv run python scripts/traffic.py --minutes 20` and check the dashboards show the jump (`alerts.md`, top half).
    - `uv run python scripts/seeded_failures.py` once: the three seeded traces, found with `session_id` contains `seeded`.
    - Ask the MCP question from `docs/obs-1.md` yourself, in Claude Code and in Cursor.
 4. **On the morning:** start `uv run python scripts/traffic.py` (an hour, release at 30 minutes) at least an hour
@@ -40,7 +36,7 @@ information". Nothing is red. The guard stops the loop after two and says so; th
 | 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. Then the MCP question. | Five empty searches; an honest answer; nothing red. |
 | 15–19 | 4 · Their trace | They send Maya's request and find their own trace. | Development: prompts visible. Five searches, ~54 s. |
 | 19–24 | 5 · The guard | Show `launchkit/guardrails/loop_guard.py` (on screen, about 15 lines). They set `LOOP_GUARD=2`, restart, resend. | Two searches, ~30 s, "I couldn't find research for this; here's what I can do without it." |
-| 24–28 | 6 · Alerts | Show the guard's attributes in the trace list, then the two alerts. Ask why the first watches the research span, not the turn. | `loop_guard.triggered`, `research.searches` as a column; the research-latency alert firing; the guard alert. |
+| 24–28 | 6 · Discussion | Show the guard's attributes in the trace list, then run the discussion: what would you alert on? No alert is set up or shown. | `loop_guard.triggered`, `research.searches` as a column; the room's answers to the questions in `TICKETS.md`. |
 
 ### Step 3: from the trace to the line
 
@@ -57,25 +53,26 @@ searches in one message; they run together, and a guard that stops the agent aft
 already running. In the measurement before this was set, one guarded run made five searches with the guard firing four
 times. Say this in one sentence when you show the guard.
 
-### Step 6: what the alerts count
+### Step 6: the discussion, and the answers to steer towards
 
-Both alerts count production traffic only: the traffic generator's. Participants' runs are development, and their
-requests on v4 are slow too; filtered out, they cannot fire it or hide it. Re-run Harbor's v4 traffic for the alert at a
-quiet moment, while people are reading or writing decisions, so the shared proxy is not also serving 30 participants:
+No alert is set up or shown in the session; the room discusses. The questions are in `TICKETS.md`, step 6. What the dry
+run found, to steer with (`alerts.md` has the numbers):
 
-```
-uv run python scripts/traffic.py --harbor-v4-live 30
-```
+- **Which signal first.** Searches per request (1–3, then 5) and the research span's latency (about 22 s, then 36) move
+  cleanly. The turn's latency moves less (about 36 s to 46 s in mixed traffic).
+- **The turn alert would have failed.** In the dry run, an alert on Harbor's turn latency above 50 seconds never fired:
+  with three brands' traffic at once Harbor's v4 turns averaged 45 to 49 seconds, and even a Harbor-only burst left the
+  10-minute average at 49. Most of a turn is work the release does not touch, so the change is diluted in the total. An
+  alert on the research span above 30 seconds did fire, about four and a half minutes into v4 traffic, and stayed quiet
+  on v3. Alert on the part that changed.
+- **Once the guard is on, latency looks fine.** The guard cuts the loop short, so a latency alert goes quiet while the
+  tool is still broken. What still tells you: the count of turns with `loop_guard.triggered = true`. That is what the
+  guard's mark is for.
+- **Production only.** Participants' development runs are slow on v4 too. An alert that counts them fires on every
+  classroom, test and demo.
 
-Start it at the beginning of step 5, so the alert fires during step 6. The research alert is evaluated every minute
-over 10 minutes. The guard alert is evaluated every 15 minutes (Netra's shortest for a count) and is there to be read,
-not to fire.
-
-**The teaching point: the alert that did not work.** The first alert was on Harbor's turn latency, above 50 seconds,
-from the one-at-a-time numbers. It never fired: with three brands' traffic at once Harbor's v4 turns averaged 45 to 49
-seconds, and even a Harbor-only burst at 50 to 54 seconds left the 10-minute average at 49. Most of a turn is work the
-release does not touch, so the change was diluted in the total. Ask the room why before you show them. The answer is
-the research alert's filters: alert on the part that changed. `alerts.md` has the numbers.
+If the room wants to see one: the two alerts from the dry run are in the session project (`alerts.md`, bottom half). Show
+them only after the discussion, or not at all.
 
 ### Step 1: why redaction runs as each span ends (a teaching point)
 
@@ -110,7 +107,6 @@ A turn costs about $0.008 to $0.010; cost is not part of the story (v4 is slight
 | What happens | What to do |
 | --- | --- |
 | The dashboards show no jump | Check the filter is production, and that `traffic.py` ran past the release point. Fall back on one Harbor v3 trace next to one v4 trace. |
-| The research alert does not fire | It needs about six minutes of v4 research spans in its 10-minute window. Check the live run is Harbor v4 and production, and the contact point. |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's turn does not research at all | Their request is not word for word. The short "What is Owala doing…?" alone skipped research a third of the time in testing. |
 | The proxy is slow or down | The checks and the guard work offline: `uv run launchkit check obs`. The traces from the morning's traffic are still in Netra. |
