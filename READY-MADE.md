@@ -28,7 +28,7 @@ Everything else is already there. The code tool is built, and the lead runs it l
 
 `uv run launchkit setup` puts `data/` back the way Breeze's first week left it, on top of Session 4's state:
 
-- `data/files/harbor/k7c1/uploads/breeze-week/`: the four exports Maya downloaded. `google-ads.csv` has Search, YouTube and Display, with dates as 14/11/2026 and a Total row. `meta-ads.csv` has Social, with dates as 2026-11-14 and its own column names. `email-sends.csv` has one row per send, with dates as "Nov 14, 2026". `signups.csv` has one row per sign-up, 1,988 of them, with the channel only as utm tags; 238 have none. Worked out properly, Social is the cheapest channel per sign-up over the week, at £6.49.
+- `data/files/harbor/k7c1/uploads/breeze-week/`: the four exports Maya downloaded. `google-ads.csv` has Search, YouTube and Display, with two title lines, dates as 14/11/2026 and a Total row. `meta-ads.csv` has Social, with dates as 2026-11-14 and its own column names. `email-sends.csv` has one row per send, with dates as "Nov 14, 2026". `signups.csv` has one row per sign-up, 1,988 of them, with the channel only as utm tags; 238 have none. Worked out properly, Social is the cheapest channel per sign-up over the week, at £6.49.
 - `data/files/harbor/k7c2/uploads/breeze-week/`: the same four exports in Maya's second conversation, where demo 1 asks the same question again.
 - `data/files/harbor/k7c1/uploads/breeze-results.csv`: the same week merged into one table: five channels, seven days, spend, impressions, clicks and sign-ups. It calls the YouTube channel Video. The scripted `fake:runaway` reads it.
 - `data/files/harbor/k7c1/outputs/breeze-poster.png`: the approved Breeze poster, 1080 by 1350, that the fourteen sizes are cut from.

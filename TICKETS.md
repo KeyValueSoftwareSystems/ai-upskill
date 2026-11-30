@@ -48,7 +48,7 @@ What is already there, and what each piece does, is in `READY-MADE.md`. Demo 1's
 
 > Maya, Harbor: "Which channel got us sign-ups cheapest last week?" She asked in two conversations and got two different channels. Neither matched her spreadsheet.
 
-**What was wrong.** Nothing computed anything. The model read the four exports in `uploads/breeze-week/` and did the sums in its head. Cost per sign-up is total spend divided by total sign-ups, over the week. The spend is in three files with three date formats, one of them with a Total row. The sign-ups are 1,988 rows that name their channel only as utm tags, and 238 of them name none. A model reading that by eye gives a channel and a number, and gives a different pair the next time.
+**What was wrong.** Nothing computed anything. The model read the four exports in `uploads/breeze-week/` and did the sums in its head. Cost per sign-up is total spend divided by total sign-ups, over the week. The spend is in three files with three date formats, one of them with two title lines and a Total row. The sign-ups are 1,988 rows that name their channel only as utm tags, and 238 of them name none. A model reading that by eye gives a channel and a number, and gives a different pair the next time.
 
 **What is built.** `run_code` runs Python the agent writes on the conversation's files and answers from what it printed: Social, £6.49. It records the files the code wrote, cuts long output, and stops a run at its time limit. Today it runs the code as a separate process on the server: `launchkit/sandbox/local.py`. `uv run launchkit ui --no-code-tool` starts the chat page with the tool left out, which is how the lead shows the agent before it.
 

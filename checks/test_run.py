@@ -152,7 +152,8 @@ print("cheapest", channel, round(totals[channel][0] / totals[channel][1], 2))
 FROM_THE_EXPORTS = """import csv
 week = "uploads/breeze-week/"
 spend, signups = {}, {}
-for row in csv.DictReader(open(week + "google-ads.csv")):
+google = open(week + "google-ads.csv").read().splitlines()[2:]   # the export starts with two title lines
+for row in csv.DictReader(google):
     if row["Day"] == "Total":
         continue
     spend[row["Campaign type"]] = spend.get(row["Campaign type"], 0.0) + float(row["Cost"].replace(",", ""))
@@ -180,6 +181,8 @@ def test_the_four_exports_give_the_answer_the_room_works_out_by_hand(code_tool, 
 
     channel, cost = cheapest_by_hand()
     assert f"cheapest {channel} {cost} of 1750 tagged sign-ups" in result, f"the four exports do not give the merged table's answer:\n{result[:400]}"
+    google = breeze_week()["google-ads.csv"].splitlines()
+    assert google[2].startswith("Day,") and google[-1].startswith("Total,"), "Google's export has two title lines above its header and a Total row at the bottom"
     rows = list(csv.DictReader(io.StringIO(breeze_week()["signups.csv"])))
     assert len(rows) == 1988 and sum(1 for row in rows if not row["utm_source"]) == 238, "signups.csv is not the 1,988 sign-ups the slide shows"
 

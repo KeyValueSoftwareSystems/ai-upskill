@@ -220,8 +220,8 @@ MONTHS = {11: "Nov"}
 def breeze_week() -> dict[str, str]:
     """The same week as breeze_results, the way Maya downloads it: four exports, each in its own shape.
 
-    google-ads.csv has Search, YouTube and Display, dates as 14/11/2026, thousands with commas, and a Total row at the
-    bottom. meta-ads.csv has Social, dates as 2026-11-14, and its own column names. email-sends.csv has one row per
+    google-ads.csv has Search, YouTube and Display, two title lines above its header, dates as 14/11/2026, thousands
+    with commas, and a Total row at the bottom. meta-ads.csv has Social, dates as 2026-11-14, and its own column names. email-sends.csv has one row per
     send with its cost, dates as "Nov 14, 2026". signups.csv has one row per sign-up on Harbor's site, 1,988 of them,
     and says the channel only as utm tags; 238 have none. Worked out properly, the four files give the merged table's
     answer. Read by eye, they do not: that is demo 1.
@@ -269,7 +269,7 @@ def breeze_week() -> dict[str, str]:
                      for day, source, medium, campaign in signups)
 
     return {
-        "google-ads.csv": table(["Day", "Campaign type", "Cost", "Impr.", "Clicks"], google),
+        "google-ads.csv": "Campaign report\n14 November 2026 - 20 November 2026\n" + table(["Day", "Campaign type", "Cost", "Impr.", "Clicks"], google),
         "meta-ads.csv": table(["Reporting starts", "Reporting ends", "Campaign name", "Amount spent (GBP)", "Impressions", "Link clicks"], meta),
         "email-sends.csv": table(["Send date", "Campaign", "Recipients", "Clicks", "Cost (GBP)"], email),
         "signups.csv": table(["signed_up_at", "signup_id", "utm_source", "utm_medium", "utm_campaign"],

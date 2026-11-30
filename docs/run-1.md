@@ -12,7 +12,7 @@ This demo doesn't need Docker. The hands-on that follows (`docs/run-2.md`) does.
 
 | File | What is in it | What makes it awkward |
 | --- | --- | --- |
-| `google-ads.csv` | spend and clicks for Search, YouTube and Display | dates as 14/11/2026, thousands with commas, a Total row at the bottom |
+| `google-ads.csv` | spend and clicks for Search, YouTube and Display | two title lines above the header, dates as 14/11/2026, thousands with commas, a Total row at the bottom |
 | `meta-ads.csv` | spend and clicks for Social | dates as 2026-11-14, its own column names |
 | `email-sends.csv` | one row per send, with its cost | dates as "Nov 14, 2026" |
 | `signups.csv` | one row per sign-up on Harbor's site, 1,988 rows | the channel only as utm tags; 238 rows have none |
@@ -45,7 +45,7 @@ Stop the chat page with Ctrl+C and start it the usual way:
 uv run launchkit ui
 ```
 
-As Maya, in `k7c1`, send the same question. The Trace shows a `code` line: the agent wrote Python, `run_code` ran it on the four files, and the answer is Social, £6.49. Open the code on the trace and point at the joins: the three date formats, the Total row it skipped, the utm tags it mapped to channels.
+As Maya, in `k7c1`, send the same question. The Trace shows a `code` line: the agent wrote Python, `run_code` ran it on the four files, and the answer is Social, £6.49. Open the code on the trace and point at the joins: the three date formats, the title lines and the Total row it skipped, the utm tags it mapped to channels.
 
 Send the question again, in `k7c1` and in `k7c2`: the same answer each time. The code is on the trace, so anyone can check the working. If the code wrote a file, such as `outputs/cost-per-signup.csv`, it shows next to the answer.
 
