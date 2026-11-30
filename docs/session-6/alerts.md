@@ -1,6 +1,6 @@
 # Session 6 · Dashboards and alerts
 
-The session does not use alerts live: step 6 is a discussion. The dashboards below are for step 2. The alerts were built
+The session does not use alerts live: hands-on step 5 is a discussion, and part 5 shows the create-rule form with nothing saved. The dashboards below are for step 1. The alerts were built
 and tested in the dry run, and are background for steering the discussion; show them after it, or not at all.
 
 Everything here was checked against the session project through Netra's MCP server (the same queries the UI's widgets
@@ -8,7 +8,7 @@ and alert editor build). Where the UI's labels differ from the field names below
 
 ## The production filter
 
-Everything the room looks at in steps 2, 3 and 6 is production: the traffic generator's turns. Participants' own runs
+Everything the room looks at in steps 1 and 2 is production: the traffic generator's turns. Participants' own runs
 are development. Every widget, saved view and alert below filters `environment = production`.
 
 ## Dashboard: "Harbor since the release"

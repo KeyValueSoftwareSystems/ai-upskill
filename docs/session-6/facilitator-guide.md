@@ -1,7 +1,23 @@
 # Session 6 · Facilitator guide
 
-One problem, a retry loop, about 28 minutes, then the group exercise. Participants write no code. This branch
-(`-solutions`) is `-prd` with `LOOP_GUARD=2` switched on and these notes.
+About two hours, in the deck's six parts: the problem (10 minutes), read a trace (20), the hands-on (25), practise
+(15), a week after go-live (25), the quiz and wrap-up (20). Participants write no code. This branch (`-solutions`) is
+`-prd` with `LOOP_GUARD=2` switched on and these notes.
+
+**Find every trace by its session id, never its trace id.** Replay gives every trace a new id in every project; the
+session ids below are the same everywhere. In Netra: Traces, set the time range (below), then filter Session ID.
+
+| Session id | What it is | Environment | Used in |
+| --- | --- | --- | --- |
+| `demo-live` | Maya's Owala request on v4: five empty searches, about 54 s | development | part 1 (backup), part 2 (the decision span), part 5 |
+| `demo-prod` | the same request, in production | production | part 5 |
+| `demo-maya` | Maya: the Owala request, three headlines, a shorter one the next day | development | part 2 (sessions) |
+| `8fa146f2` | Ember (Li), before the release: one search that finds a page, about 30 s, $0.004. Backup: `be77cce7` | production | part 2 |
+| `0570f376` | Harbor (Maya), Owala on v4: five empty searches, about 50 s. Backup: `122e4e01` | production | hands-on step 2, part 4 |
+| `seeded-1`, `seeded-2`, `seeded-3` | the group exercise's three failures (`seeded-failures.md`) | development | part 4 |
+
+**Time range.** The replay ends at the moment it is sent, 30 to 60 minutes before the session, and holds about 30
+minutes of traffic. Set Traces to the last 6 hours; for `demo-maya`'s third message, a day earlier, the last 7 days.
 
 ## The story in one paragraph
 
@@ -18,59 +34,165 @@ information". Nothing is red. The guard stops the loop after two and says so; th
 
 1. **Netra projects.** One project per group, eleven in all, on one Netra host. Each group's members get that project's
    `NETRA_API_KEY`; the endpoint is the same for everyone (`NETRA_OTLP_ENDPOINT`). Never in the repo. Only the topic
-   lead has dashboard access; members see their traces through the Netra MCP server, which takes the same key.
-2. **The keys file.** `data/netra-projects.csv`, git-ignored, one line per group:
+   lead has dashboard access; members see traces through the Netra MCP server, which takes the same key.
+2. **The keys files**, git-ignored, one per day, one line per group:
 
    ```
    # name,api_key
    group-01,<that project's key>
-   group-02,<...>
    ```
 
-3. **Proxy budget.** Participants use their own LiteLLM keys for their own turns. The lead's key pays only for one
-   traffic recording, about $0.40 to $0.80 for 30 minutes, and a dry run. A session key with its own small budget ($5)
-   keeps this off anyone's personal quota.
-4. **Record once, the day before** (the lead's terminal, VPN on, `.env` pointing at any one project):
+   `data/netra-projects-tuesday.csv` and `data/netra-projects-wednesday.csv`.
+3. **The recordings**, made once on the real model (VPN on, `.env` pointing at any one project). They are in `data/`
+   already; record again only if the code changes:
 
    ```
-   uv run python scripts/traffic.py --minutes 30 --release-at 0.5 --record data/traffic-spans.jsonl
-   uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl      # scripted, free
+   uv run python scripts/traffic.py --minutes 30 --release-at 0.5 --record data/traffic-spans.jsonl   # about $0.40–0.80
+   uv run python scripts/demo_traces.py                                                               # about $0.03
+   uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl               # scripted, free
    ```
 
-   Check the recording project's dashboards show the jump (`alerts.md`, top half). The recording is already redacted.
-5. **Dry run on one project:** `uv run python -m launchkit.check_setup --netra`, and the MCP question from
+4. **The dashboard, in every project** (no model calls; safe to run again):
+
+   ```
+   uv run python scripts/dashboards.py --projects data/netra-projects-tuesday.csv
+   uv run python scripts/dashboards.py --projects data/netra-projects-wednesday.csv
+   ```
+
+   It makes "Harbor since the release (Session 6)" with six widgets and their groupings. Netra's MCP server drops a
+   widget's data filters, so **each topic lead adds the filters in the UI** (below, "The lead's filters"). Without
+   them the widgets count every brand and the members' own development runs.
+5. **Each lead checks their role** can open Alerts and the create-rule form in their project (part 5 shows it, nothing
+   saved). Not checked yet for a lead-level account.
+6. **Dry run on one project:** `uv run python -m launchkit.check_setup --netra`, and the MCP question from
    `docs/obs-1.md` in Claude Code and in Cursor.
-6. **On the morning, into all eleven projects** (no model calls, about a minute):
+7. **On the morning, 30 to 60 minutes before the session, into that day's projects** (no model calls, about a minute):
 
    ```
-   uv run python scripts/replay.py data/traffic-spans.jsonl --projects data/netra-projects.csv
-   uv run python scripts/replay.py data/seeded-spans.jsonl --projects data/netra-projects.csv
+   uv run python scripts/replay.py data/traffic-spans.jsonl --projects data/netra-projects-tuesday.csv
+   uv run python scripts/replay.py data/demo-spans.jsonl    --projects data/netra-projects-tuesday.csv
+   uv run python scripts/replay.py data/seeded-spans.jsonl  --projects data/netra-projects-tuesday.csv
    ```
 
-   Every project gets the same 30 minutes of Harbor, Ember and Alder, ending now, with the release halfway, and the
-   three seeded traces. A key that fails is listed as FAILED; the others still go. Replay again any time: new ids each
-   time, so it adds traffic, it never overwrites.
+   A key that fails is listed as FAILED; the others still go. Replaying again adds a second copy (new trace ids, the
+   same session ids), so replay once per morning. Then open one project and find `8fa146f2` and `demo-live`.
 
-## The 28 minutes
+### The lead's filters
+
+Dashboards → "Harbor since the release (Session 6)" → on each widget, edit → add the filters → save. Every widget:
+**Environment = production** first. Each widget's description repeats its list.
+
+| Widget | Filters, after Environment = production | Grouped by |
+| --- | --- | --- |
+| Harbor: searches per request, v3 | metadata `netra.tenant_id` = harbor; metadata `agent_version` = v3 | `research.searches` |
+| Harbor: searches per request, v4 | metadata `netra.tenant_id` = harbor; metadata `agent_version` = v4 | `research.searches` |
+| Research latency by brand | metadata `netra.agent.name` = research; metadata `netra.span.type` = AGENT | brand (tenant) |
+| Harbor research latency, v3 vs v4 | metadata `netra.tenant_id` = harbor; `netra.agent.name` = research; `netra.span.type` = AGENT | `agent_version` |
+| Harbor research latency over time | metadata `netra.tenant_id` = harbor; `netra.agent.name` = research; `netra.span.type` = AGENT | time |
+| Turn latency by brand | none besides the environment | brand (tenant) |
+
+Saving a widget in the UI can drop its grouping: if a bar chart shows one bar, set Group by again (the table's last
+column) and save. Set the dashboard's time range to the last 6 hours on the day. The research filters match two spans
+per turn, the `research` span and the agent run inside it, which last the same time; the averages are not affected.
+
+What the dashboard shows from the recording (the release is halfway):
+
+| | Before (v3) | After (v4) |
+| --- | --- | --- |
+| Harbor searches per request | 1 to 5, mostly 3 | 5 every time (a few 6) |
+| Harbor research span | about 23 s | about 37 s |
+| Harbor whole turn | about 37 s | about 50 s |
+| Research span, all of the window | Harbor about 30 s, Ember about 20 s, Alder about 12 s | |
+
+Ember's average carries one slow request before the release (Priya, 144 s, a model timeout); without it, Ember sits near
+15 s. Neither Ember nor Alder jumps at the release.
+
+## Part 1 · The problem (10 minutes)
+
+**P1a, live: Maya asks.** Your `.env`: your group's key, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`, no
+`LOOP_GUARD`. `uv run launchkit ui` (`--port 8001` if 8000 is taken), open the page, sign in as Maya at Harbor, New
+conversation, and send, word for word:
+
+> What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying.
+
+While it runs (about a minute), ask the room what they expect back.
+
+**P1b: the 200.** Point at the reply and the side panel's "took 54 s". For the 200: open DevTools → Network before
+sending; the row `events?after=0` (type eventsource) shows status 200 and a time of about 54 s, the length of the turn.
+The `POST /run` row also says 200, at once: it only starts the turn. Leave the question open; the hands-on answers it.
+
+**Backup, if the proxy is slow or down:** Netra → Traces → last 6 hours → Session ID = `demo-live` → open it. The
+`turn` span carries the request and the reply; its latency is the 54 seconds.
+
+## Part 2 · Read a trace (20 minutes)
+
+**P2a, live: a healthy request.** Netra → Traces → last 6 hours → Environment = production → Session ID = `8fa146f2`
+(backup `be77cce7`). Walk the tree top to bottom:
+
+- `turn` (about 30 s): the request; its input and output read "[not kept outside development]": production.
+- `agno.agent.run.unknown`: the main agent's run.
+- `gpt-4.1-mini` with `openai.chat` inside: the model call that plans. Open `openai.chat`: tokens and cost are here.
+  Its parent `gpt-4.1-mini` shows $0: the cost is counted once, on the lowest span (part 5 comes back to this).
+- `find_tool`, `run_skill`, `run_tool`: the three doors. `run_tool`'s input is `research_many`.
+- `research` (about 10 s), and inside it its own agent run, one `search_web` (5 s, output: the Kiln Roasters page),
+  `save_brief`.
+- the reply's model call, then `gpt-5-nano`: the memory step after the reply.
+
+Trace totals: about 12,400 tokens, $0.004. The span names are LaunchKit's (find_tool, run_skill, research, search_web),
+not the drawing's: say so.
+
+**P2c, live: sessions.** Netra → Traces → Sessions → last 7 days → `demo-maya`: one session, three traces, the third a
+day before the other two (the replay moves it). Then back to Traces: filter by brand (tenant) = harbor, then by user =
+maya.
+
+**P2e: `launchkit/observability.py` (about 5 minutes, on screen).** Top to bottom; stop on three lines:
+
+- `instruments={AGNO, OPENAI, THREADING}`: OPENAI because the code calls the OpenAI library; the LiteLLM proxy is only
+  the address, and instrumenting LiteLLM would see nothing. THREADING carries the turn into the research agents'
+  threads. An explicit list replaces Netra's defaults.
+- `turn()`: one span per turn; the session, user and brand come from the signed-in request (`Netra.set_session_id`,
+  `set_user_id`, `set_tenant_id`), never from the model; the prompt and agent versions travel as baggage and `Stamp`
+  puts them on every span.
+- `Redact` and `_before_export`: content is cleaned as each span ends, just before the exporter. The first version
+  cleaned as attributes were set; Netra's processors kept writing until the span ended, and a production trace in the
+  dry run still carried 192 content attributes. Its own check passed because it tested the processor alone; the check
+  now runs a production turn through Netra's real pipeline. Lesson: test redaction where the data leaves.
+- `record_turn`: `research.searches`, `loop_guard.triggered` and `loop_guard.attempts` on the turn's span: the numbers
+  the hands-on reads.
+
+**P2f, live: record the decision.** Netra → Traces → last 6 hours → Session ID = `demo-live` → open → the first
+`gpt-4.1-mini` span under the agent run, then its `openai.chat` child:
+
+- `gen_ai.request.tools`: the tools offered, `find_tool`, `run_skill` and `run_tool`, each with its description and
+  parameters.
+- `gen_ai.completion.0.content`: the choice, `{"name": "find_tool", "arguments": "{\"query\": \"Owala bottle launch…\"}"}`,
+  with `gen_ai.completion.1.finish_reason = tool_calls`. The parent `gpt-4.1-mini` span's output shows the same as a
+  `tool_calls` list.
+- Reasoning: none. gpt-4.1-mini returns no reasoning (`llm.usage.reasoning_tokens = 0`), so the why is read from the
+  options and the choice.
+
+In production (`demo-prod`, the same span): the tools offered, `finish_reason`, tokens and cost are still there; the
+choice reads "[not kept outside development]". The next span, `find_tool`, still shows the tool's name and its input.
+
+## Part 3 · The hands-on (25 minutes)
 
 The topic lead has the group project's dashboards and shares their screen. Members have the project's key only: they
-send traces from the chat page and read them through their coding agent with the Netra MCP server. Each step's question
-for the agent is on the card (`docs/obs-1.md`).
+send from the chat page and read traces through their coding agent with the Netra MCP server. Each step's question is
+on the card (`docs/obs-1.md`).
 
 | Min | Step | Topic lead (screen shared) | Members (their agent) | What they should see |
 | --- | --- | --- | --- | --- |
-| 0–5 | 1 · What is set up | Walk `launchkit/observability.py` top to bottom: the instruments (OPENAI sees the proxy calls, LITELLM would see nothing; THREADING carries the turn into the research agents), ids from the request, the versions, `Redact`. | Read along. | Why each line is there. |
-| 5–10 | 2 · Dashboards | Filter `environment = production` first. Searches per request and research latency by brand, before and after the release. | Optional: ask for Harbor's searches on v3 against v4. | Harbor: mostly 1–3 searches, then 5 every time; research span ~22 s, then ~36 s. Ember and Alder flat near 12 s. |
-| 10–15 | 3 · Trace + MCP | Open a Harbor v4 production trace. | "Why is Harbor slow since the v4 release?", then where the empty searches come from in the repo. | Five empty searches; an honest answer; nothing red; the `own_site` line. |
-| 15–19 | 4 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, ~54 s. |
-| 19–24 | 5 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, ~30 s, "I couldn't find research for this; here's what I can do without it." |
-| 24–28 | 6 · Discussion | Optional: the trace list filtered on `loop_guard.triggered`. Run the discussion; no alert is set up or shown. | Ask for their traces with `loop_guard.triggered = true`. | The room's answers to the questions in `TICKETS.md`. |
+| 0–5 | 1 · Dashboards | Dashboards → "Harbor since the release (Session 6)", last 6 hours. Searches per request (v3, then v4), then research latency by brand, then Harbor's research v3 against v4. | Optional: ask for Harbor's searches on v3 against v4. | Harbor: 1–5 searches, then 5 every time; research about 23 s, then 37. Ember and Alder do not jump. |
+| 5–10 | 2 · One trace + MCP | Traces → Session ID = `0570f376` (backup `122e4e01`) → open. Five `search_web` spans, each output "No pages found … Try different words", then `save_brief` and an honest reply. Nothing red. | "Why is Harbor slow since the v4 release?", then where the empty searches come from in the repo. | The `own_site` line in `launchkit/tools/search_web.py`. |
+| 10–14 | 3 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, about 54 s. |
+| 14–20 | 4 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). Mention the real fix, and why one search at a time (below). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, about 30 s, "I couldn't find research for this; here's what I can do without it." |
+| 20–25 | 5 · Alert on what? | Traces → last 6 hours → Environment = development → filter metadata `loop_guard.triggered` = `true`: the members' guarded turns. Then run the discussion; no alert is set up. | Ask for their traces with `loop_guard.triggered = true`. | `loop_guard.attempts = 2` on the turn span; the `loop_guard_triggered` event on the `search_web` span where it stopped. |
 
 **Before the session, check every member's agent can see the project.** A member without the MCP server sees nothing
-of their own from step 3 on: pair them with a neighbour from the same group. `check_setup --netra` fails until Claude
+of their own from step 2 on: pair them with a neighbour from the same group. `check_setup --netra` fails until Claude
 Code or Cursor has the server on the project's address.
 
-### Step 3: from the trace to the line
+### Step 2: from the trace to the line
 
 `READY-MADE.md` on `-prd` does not explain the bug, on purpose: in the dry run, a participant's agent quoted the first
 version of it as the answer. Keep the explanation in these notes only.
@@ -79,71 +201,87 @@ Claude Code or Cursor, with the Netra MCP server **and this repo open in the sam
 the traces (every Harbor `search_web` on v4 answers "No pages found", Ember's don't) to `launchkit/tools/search_web.py`,
 the `own_site` line, and Harbor's `rules.yaml` with no `own_site`. If nobody's agent gets there, prompt it: "The search
 is the same code for every brand. What does it read that is different per brand?" Then show the line yourself. Do not
-fix it: the session is about seeing and stopping, and the presenter mentions the revert as the real fix.
+fix it: the session is about seeing and stopping.
 
-### Step 5: why one search at a time
+### Step 4: why one search at a time
 
 The research agent's model is set to `parallel_tool_calls=False`. With parallel tool calls a model can ask for five
 searches in one message; they run together, and a guard that stops the agent after the second cannot cancel the three
 already running. In the measurement before this was set, one guarded run made five searches with the guard firing four
 times. Say this in one sentence when you show the guard.
 
-### Step 6: the discussion, and the answers to steer towards
+The real fix: revert the line, or make it `if own_site and own_site in text`. Mention it; there is no branch for it.
 
-No alert is set up or shown in the session; the room discusses. The questions are in `TICKETS.md`, step 6. What the dry
-run found, to steer with (`alerts.md` has the numbers):
+### Step 5: the discussion, and the answers to steer towards
 
-- **Which signal first.** Searches per request (1–3, then 5) and the research span's latency (about 22 s, then 36) move
-  cleanly. The turn's latency moves less (about 36 s to 46 s in mixed traffic).
+No alert is set up or shown in the hands-on; the room discusses. The questions are in `TICKETS.md`, step 5.
+
+- **Which signal first.** Searches per request (1–5, then 5) and the research span's latency (about 23 s, then 37) move
+  cleanly. The turn's latency moves less (about 37 s to 50 s).
 - **The turn alert would have failed.** In the dry run, an alert on Harbor's turn latency above 50 seconds never fired:
-  with three brands' traffic at once Harbor's v4 turns averaged 45 to 49 seconds, and even a Harbor-only burst left the
-  10-minute average at 49. Most of a turn is work the release does not touch, so the change is diluted in the total. An
-  alert on the research span above 30 seconds did fire, about four and a half minutes into v4 traffic, and stayed quiet
-  on v3. Alert on the part that changed.
+  Harbor's v4 turns averaged 45 to 49 seconds. Most of a turn is work the release does not touch, so the change is
+  diluted. An alert on the research span above 30 seconds fired about four and a half minutes into v4 traffic and stayed
+  quiet on v3. Alert on the part that changed.
 - **Once the guard is on, latency looks fine.** The guard cuts the loop short, so a latency alert goes quiet while the
-  tool is still broken. What still tells you: the count of turns with `loop_guard.triggered = true`. That is what the
-  guard's mark is for.
+  tool is still broken. What still tells you: the count of turns with `loop_guard.triggered = true`.
 - **Production only.** Participants' development runs are slow on v4 too. An alert that counts them fires on every
   classroom, test and demo.
 
-If the room wants to see one: the two alerts from the dry run are in the session project (`alerts.md`, bottom half). Show
-them only after the discussion, or not at all.
+## Part 4 · Practise (15 minutes)
 
-### Step 1: why redaction runs as each span ends (a teaching point)
+**G0–G2:** slides only. For G1 ("the first span that went wrong"), if you want it live: `0570f376` again, the first
+`search_web` span.
 
-`Redact` cleans a span as it ends, just before Netra sends it. The first version cleaned attributes as they were set,
-from the moment a span started, and its own check passed: it tested the processor on its own. In the first dry run on
-the session project it leaked. Every production trace carried the prompts, the replies, the search queries and the
-agents' inputs and outputs, 192 content attributes on one trace; only a few attributes were hidden. Netra's own
-processors write those attributes their own way, some only when the span ends, so they never went through the
-processor. The fix moved the cleaning to the last step before export, and the check now runs a production turn through
-Netra's real pipeline and reads what the exporter would send. Two lessons: test redaction where the data leaves, not
-where you think it is written; and look at a real production trace before you trust a setting.
+**G4, the group exercise: three broken traces** (about 3 minutes each, on the lead's screen). Netra → Traces → last 6
+hours → Environment = development → Session ID = `seeded-1`, then `seeded-2`, then `seeded-3`. For the third, the
+missing step is a trace of its own: filter Name = `save_memory` (no session, user or brand on it). Describe the symptom
+only, let the room find the span, then confirm from `seeded-failures.md`.
 
-## The real fix
+## Part 5 · A week after go-live (25 minutes)
 
-Revert the line, or make it `if own_site and own_site in text`. Mention it; there is no branch for it. Then ask the
-room the step 5 decision: the guard would have caught this, and the next tool break, without anyone knowing which line.
+**R0, live: the same request in development and in production.** Two browser tabs, side by side: Traces → Session ID =
+`demo-live`, and Session ID = `demo-prod`. Open the `turn` span in each: the request and reply, then "[not kept outside
+development]". Then a `search_web` span in each: the query and "No pages found" in both. Tokens, time and cost: in both.
+
+**R1: redaction.** `launchkit/observability.py`, `Redact` and `_before_export` (the leak story is in part 2's notes).
+
+**R2: cost.** On `8fa146f2` or `demo-live`: the `openai.chat` span has the tokens and cost; its `gpt-4.1-mini` parent
+shows $0. Summing every span would count it twice.
+
+**R3, live: the numbers behind today.** In the group's project:
+
+- Dashboards → "Harbor since the release (Session 6)": Research latency by brand, then the two searches-per-request
+  widgets.
+- Traces → Environment = development → metadata `loop_guard.triggered` = `true`: the members' guarded turns from step 4.
+- Alerts → create a rule: show the form (the metric, a filter on the research span, the threshold, the window, the
+  contact point) and close it **without saving**. Group projects have no contact point; nothing fires.
+
+## Part 6 · Quiz and wrap-up (20 minutes)
+
+Eight questions, presenter-led, from the deck. Then "Back to Maya" and the round: one thing each person will trace in a
+service they own.
 
 ## Numbers you can quote
 
-Measured on gpt-4.1-mini through the proxy, one turn at a time, five seconds a search, Maya's request:
+Maya's request, one turn at a time, gpt-4.1-mini through the proxy, five seconds a search:
 
 | | Searches | Turn | Research span |
 | --- | --- | --- | --- |
 | v3 | 1 or 2 | 30–44 s (median 40) | 11–25 s (median 15) |
 | v4, no guard | 5 (5 of 5) | 53–57 s (median 54) | 37–38 s |
-| v4, `LOOP_GUARD=2` | 2 (5 of 5, guard recorded 5 of 5) | 28–33 s (median 30) | ~13 s |
+| v4, `LOOP_GUARD=2` | 2 (5 of 5, guard recorded 5 of 5) | 28–33 s (median 30) | about 13 s |
 
-A turn costs about $0.008 to $0.010; cost is not part of the story (v4 is slightly cheaper: no pages to read).
+In the recorded traffic (three brands at once): Harbor's research span about 23 s, then about 37 (1.6 times); its whole
+turn about 37 s, then about 50 (1.35 times). A turn costs about $0.003 to $0.010; cost is not part of the story.
 
 ## If something goes wrong
 
 | What happens | What to do |
 | --- | --- |
-| The dashboards show no jump | Check the filter is production, and that `traffic.py` ran past the release point. Fall back on one Harbor v3 trace next to one v4 trace. |
+| The dashboards show no jump | Check the filters (Environment = production first) and the time range: the replay is 30 minutes, ending when it was sent. Fall back on `0570f376` next to a Harbor v3 trace. |
+| A session id finds nothing | Widen the time range. Then check the morning's replay printed "sent" for this project. |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's turn does not research at all | Their request is not word for word. The short "What is Owala doing…?" alone skipped research a third of the time in testing. |
-| The proxy is slow or down | The checks and the guard work offline: `uv run launchkit check obs`. The traces from the morning's traffic are still in Netra. |
+| The proxy is slow or down | Part 1: `demo-live`. Hands-on: skip step 3 and compare against `demo-live`; the guard's check runs offline: `uv run launchkit check obs`. |
 | The MCP server is not connected for someone | Pair them with a neighbour from the same group; the README has both setups. |
 | A member's agent finds no traces, or another group's | Their MCP server uses a different key from their `.env`. Add it again with the group's key. |
