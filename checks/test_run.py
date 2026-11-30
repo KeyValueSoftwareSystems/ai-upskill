@@ -201,6 +201,29 @@ def test_setup_gives_maya_two_conversations_with_the_same_four_exports(tmp_path)
 
 
 @pytest.mark.code
+def test_a_csv_attached_on_the_chat_page_lands_in_that_conversation(settings, request_for, monkeypatch, trace):
+    """1 · Maya attaches her exports in any conversation, and the agent's code finds them in uploads/."""
+    from fastapi.testclient import TestClient
+
+    import launchkit.web.app as web
+
+    monkeypatch.setattr(web, "settings", settings)
+    page = TestClient(web.app)
+    sent = {"workspace_id": "harbor", "user_id": "maya", "session_id": "abc123"}
+    for name, text in breeze_week().items():
+        answer = page.post("/attach", data=sent, files={"picture": (name, text.encode())})
+        assert answer.status_code == 200 and answer.json()["name"] == name, f"{name} was not attached: {answer.text[:200]}"
+
+    ws = for_request(request_for(workspace_id="harbor", user_id="maya", session_id="abc123"), settings)
+    assert sorted(p.name for p in ws.drawer("uploads").iterdir()) == ["email-sends.csv", "google-ads.csv", "meta-ads.csv", "signups.csv"]
+    assert page.get(answer.json()["url"]).status_code == 200, "the attached file cannot be opened from the chat"
+    result = run_code(ws, trace)('print(len(open("uploads/signups.csv").read().splitlines()) - 1, "sign-ups")')
+    assert "1988 sign-ups" in result
+    assert page.post("/attach", data=sent, files={"picture": ("run.sh", b"echo hi")}).status_code == 400, "only pictures and csv files are attached"
+    assert page.post("/attach", data=sent, files={"picture": ("big.csv", b"x" * (5 * 1024 * 1024 + 1))}).status_code == 400, "a csv over 5 MB is refused"
+
+
+@pytest.mark.code
 def test_started_without_the_code_tool_the_agent_has_no_run_code(settings, harbor, trace):
     """1 · demo 1's "before": with the code tool left out at start-up, the agent's catalogue has no run_code."""
     from dataclasses import replace

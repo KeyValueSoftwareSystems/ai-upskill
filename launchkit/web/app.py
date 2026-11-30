@@ -43,6 +43,7 @@ LOGINS_OPEN: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Future]] = {}
 CONNECTING: dict[str, str] = {}
 ASK_WAIT = 300
 MEDIA = {".png", ".jpg", ".jpeg", ".webp", ".mp3", ".wav"}
+CSV_LIMIT = 5 * 1024 * 1024  # a csv file attached on the chat page (Session 5)
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")  # a conversation id: the seeded ones (k7c1, t3a9) are not six hex characters
 USER_ID = r"^[a-z0-9-]{1,32}$"  # a login name; it becomes a folder name under data/, so nothing else is accepted
 JOB_ID = r"^j[0-9]{1,6}$"
@@ -296,13 +297,25 @@ def run_turn(body: dict, emit, hooks=()):
 
 @app.post("/attach")
 async def attach_picture(workspace_id: str = Form(...), user_id: str = Form(..., pattern=USER_ID), session_id: str = Form(...), picture: UploadFile = File(...)):
-    """The marketer attached a picture to this conversation. The picture tools work on the newest one."""
+    """The marketer attached a picture or a csv file to this conversation. The picture tools work on the newest picture.
+
+    A csv file (Session 5) goes into the conversation's uploads/ as it is, where the file tools and the agent's code find
+    it by name. It is not a picture, so the picture tools never see it."""
     try:
         resolve_workspace_id(Request(workspace_id=workspace_id, user_id=user_id, session_id=session_id, text="attach"), settings)
     except UnknownWorkspace as error:
         raise HTTPException(404, str(error))
-    if not SESSION_ID.fullmatch(session_id) or Path(picture.filename or "").suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
-        raise HTTPException(400, "attach a .png, .jpg or .webp picture to a conversation")
+    kind = Path(picture.filename or "").suffix.lower()
+    if not SESSION_ID.fullmatch(session_id) or kind not in {".png", ".jpg", ".jpeg", ".webp", ".csv"}:
+        raise HTTPException(400, "attach a .png, .jpg or .webp picture, or a .csv file, to a conversation")
+    if kind == ".csv":
+        data = await picture.read()
+        if len(data) > CSV_LIMIT:
+            raise HTTPException(400, f"that csv file is over {CSV_LIMIT // (1024 * 1024)} MB")
+        ws = for_request(Request(workspace_id=workspace_id, user_id=user_id, session_id=session_id, text="attach"), settings)
+        kept = ws.drawer("uploads") / Path(picture.filename).name
+        kept.write_bytes(data)
+        return {"name": kept.name, "url": f"/workspace/{ws.brand}/{ws.conversation}/{kept.relative_to(ws.root).as_posix()}"}
     pictures = Pictures(settings, workspace_id, user_id, session_id)
     kept = pictures.attach_bytes(Path(picture.filename).name, await picture.read())
     return {"name": kept.name, "url": f"/workspace/{pictures.files.brand}/{pictures.files.conversation}/{kept.relative_to(pictures.files.root).as_posix()}"}
