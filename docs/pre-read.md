@@ -374,8 +374,8 @@ read the code too. The card with copy-paste questions is `docs/obs-1.md` on the 
 ## 14 · Before the session: set up
 
 About 20 minutes. Do it before the day: without it you can follow on the lead's screen, but you cannot see your own
-traces. Ask your topic lead for **your group's Netra API key and the endpoint**. Keep the key out of chat channels and
-out of git.
+traces. Your topic lead sends you **your group's Netra API key** privately. Keep it out of chat channels and out of
+git. The endpoint is the same for every group: `https://api.demo.getnetra.ai/telemetry`.
 
 ### 1. The branch
 
@@ -394,7 +394,7 @@ Add these lines (the keys from earlier sessions stay):
 
 ```
 NETRA_API_KEY=<your group's key>
-NETRA_OTLP_ENDPOINT=<the endpoint, ending in /telemetry>
+NETRA_OTLP_ENDPOINT=https://api.demo.getnetra.ai/telemetry
 NETRA_ENV=development
 LAUNCHKIT_PARTICIPANT=<your first name, lowercase>
 LAUNCHKIT_SEARCH=saved
@@ -410,13 +410,13 @@ LAUNCHKIT_SEARCH_DELAY=5
 
 ### 3. Connect your coding agent to the Netra MCP server
 
-The MCP address is your endpoint's host with `/mcp`: if your endpoint is `https://<netra host>/telemetry`, the MCP
-server is `https://<netra host>/mcp`. The setup check in step 4 prints it for you.
+The MCP server is on the same host as the endpoint: `https://api.demo.getnetra.ai/mcp`. It takes the same key, in an
+`x-api-key` header. The setup check in step 4 prints the address too.
 
 **Claude Code**, once, in a terminal:
 
 ```
-claude mcp add netra --transport http https://<netra host>/mcp --header "x-api-key: <your group's key>"
+claude mcp add netra --transport http https://api.demo.getnetra.ai/mcp --header "x-api-key: <your group's key>"
 claude mcp list          # netra: connected
 ```
 
@@ -430,7 +430,7 @@ out of the repository):
 {
   "mcpServers": {
     "netra": {
-      "url": "https://<netra host>/mcp",
+      "url": "https://api.demo.getnetra.ai/mcp",
       "headers": { "x-api-key": "<your group's key>" }
     }
   }
