@@ -1,7 +1,7 @@
 """Ready-made: run the agent's code as a separate process on this machine. No sandbox.
 
 This is where run_code starts the session. The code runs as a child of the server, in the conversation's folder, so
-it opens uploads/breeze-results.csv by that name. A run has a time limit; past it, the process and everything it
+it opens uploads/breeze-week/signups.csv by that name. A run has a time limit; past it, the process and everything it
 started are killed, because a new session puts them all in one process group.
 
 What it does not do, on purpose: the child inherits the server's environment, keys included, and it can open any

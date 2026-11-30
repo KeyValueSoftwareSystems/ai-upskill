@@ -164,7 +164,7 @@ def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws:
     ws = ws or load_workspace("harbor", settings, trace)
     file_tools = [make_read_file(files, trace), make_list_files(files, trace), make_write_file(files, trace, message), make_search_files(files, trace), make_edit_file(files, trace, message)] if files is not None else []
     # Session 5: the code tool.
-    code_tools = [make_run_code(files, trace, message)] if files is not None else []
+    code_tools = [make_run_code(files, trace, message)] if files is not None and getattr(settings, "code_tool", True) else []
     outputs = files.drawer("outputs") if files is not None else None
     desk = PictureDesk(settings, ws.colours, trace, model, pictures.newest if pictures else None, pictures.size_made if pictures else None, files, message)
     entries: list[Entry] = [

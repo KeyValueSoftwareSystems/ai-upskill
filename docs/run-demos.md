@@ -1,24 +1,10 @@
-# Runtime demos · the ready-made parts, run live
+# Long jobs · ready-made, not part of this session
 
-The session has one hands-on (`docs/run-1.md`). Everything around it is ready-made, and the lead runs it live so the room can see what it does and argue about how it was built. None of these needs a paid call: the scripted models write the same code every time.
+Each turn in LaunchKit already runs as a job that outlives the page, can be stopped, and survives a restart. Session 5 does not show this: Harbor's request has three conditions, and none of them is about long jobs. The code is ready-made in `launchkit/jobs/`, and this script lets you run it yourself afterwards. Nothing here needs a paid call: the scripted model `fake:slow_sizes` writes the same code every time.
 
-Start the three terminals from `docs/run-1.md` first: `launchkit setup` once, then `launchkit sandbox` and `launchkit ui`.
+Start the three terminals from `docs/run-2.md` first: `launchkit setup` once, then `launchkit sandbox` and `launchkit ui`. On `session-05-runtime-prd` the sizes are cut by a local process; on the solutions branch, each in its own sandbox.
 
-## Demo 1 · Work it out with code (before the hands-on)
-
-> Maya, Harbor: "Which channel had the lowest cost per sign-up last week?" She asked in two conversations and got two different channels. Neither matched her spreadsheet.
-
-On the opening slide the room works out the answer by hand: total spend over total sign-ups, per channel, over the week. Social, £6.49. Email is the cheapest channel on six of the seven days, and one bad day makes it lose over the week, so a model reading the table tends to say Email.
-
-On the chat page, as **Maya at Harbor**, in `k7c1`, with **Model** empty, send:
-
-> Our results are in uploads/breeze-results.csv. Which channel had the lowest cost per sign-up over the week, and what was it?
-
-The Trace shows a `code` line: the agent wrote Python, `run_code` ran it on the file, and the answer is Social, £6.49. Press **New conversation** and ask again: the same answer. The code is on the trace, so anyone can check the working.
-
-What to read: `launchkit/tools/run_code.py` (snapshot the folder, run, record the files the code wrote, cut the output to 4,000 characters) and `launchkit/sandbox/local.py` (a process in a new session, so a time limit kills everything the code started). Then go to `fake:peek` in `docs/run-1.md`: the same tool, and why it is not safe yet.
-
-## Demo 2 · A job that outlives the page
+## A job that outlives the page
 
 > Sam, Harbor: "I asked for the poster in all fourteen sizes. After a minute I reloaded the page and it was gone." Maya, a minute later: "I gave it the wrong headline. There's no way to stop it."
 
@@ -37,7 +23,7 @@ What to read: `launchkit/jobs/record.py` (a job is a folder with `job.json` and 
 
 Discuss: a message arrives while a job runs. Refuse it, queue it, interrupt the job, or roll it back and restart? Pencil refuses with "conversation busy". LaunchKit queues.
 
-## Demo 3 · Survive a restart
+## Survive a restart
 
 > Maya, Harbor: "LaunchKit was updated during our Monday report. The report never arrived, and nothing said it had failed."
 

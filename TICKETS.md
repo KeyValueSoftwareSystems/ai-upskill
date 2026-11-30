@@ -1,66 +1,64 @@
-# Session 5: one feature request, one hands-on
+# Session 5: one feature request, one demo, one hands-on
 
 Since Session 4, LaunchKit keeps the agent's work. Every file belongs to a brand and a conversation, the agent can list, read, search and edit its own files, and the chat shows what each message made.
 
-Breeze, Harbor's new bottle, was announced on the fourteenth, and its ads are running. Every morning Maya downloads the ad results, one row per channel per day with spend, impressions, clicks and sign-ups, and uploads the file into her Breeze conversation. A sign-up is a person who left their email on Breeze's page.
+Breeze, Harbor's new bottle, was announced on the fourteenth, and its ads are running. At the end of the first week Maya downloads the results: an export from Google Ads, one from Meta, one from the email tool, and the list of sign-ups from Harbor's own site. A sign-up is a person who left their email on Breeze's page. She uploads the four files into her Breeze conversation.
 
-The agent can read that file. It cannot calculate anything. Every figure it gives back was worked out by the model reading the table, and a model reading a table is guessing. Every long job, such as fourteen poster sizes and a contact sheet, runs inside the one web request that started it. Reload the page and the page loses it, nobody can stop it, and a restart loses it without a word.
+The agent can read those files. It cannot calculate anything. Every figure it gives back was worked out by the model reading the tables, and a model reading a table is guessing.
 
-You start from Breeze's first week. `uv run launchkit setup` puts it in place: `uploads/breeze-results.csv` and the approved poster in Maya's Breeze conversation (`k7c1`), and Jonas's own results file in his conversation at Ember (`t3a9`).
+You start from Breeze's first week. `uv run launchkit setup` puts it in place: the four exports in `uploads/breeze-week/` and the approved poster in Maya's Breeze conversation (`k7c1`), the same four exports in her second conversation (`k7c2`), and Jonas's own results file in his conversation at Ember (`t3a9`).
 
 ## The feature request
 
 > Harbor, in the weekly call: "Stop guessing at our numbers. Work them out, make the things, and let me get on with my day."
 >
-> "Done, for us, means four things. Work the numbers out properly, from our export; don't guess them by looking. Whatever it runs touches this campaign and nothing else: not Ember's work, not anyone's passwords, and nothing goes out to the internet unless we say so. One job going wrong can't take everyone else down with it. And if it takes ten minutes, fine: let me see it working, stop it, close my laptop, and still have it when I come back."
+> "Done, for us, means three things. Work the numbers out properly, from our exports; don't guess them by looking. Whatever it runs touches this campaign and nothing else: not Ember's work, not anyone's passwords, and nothing goes out to the internet unless we say so. And one bad run can't slow down the rest."
 
-Those four conditions stay on the board. Every acceptance criterion the room writes has to trace back to one of them, or say plainly that it is the room's own engineering choice.
+Those three conditions stay on the board. Every acceptance criterion the room writes has to trace back to one of them, or say plainly that it is the room's own engineering choice.
 
-| # | Maya's condition | What it means for LaunchKit |
+| # | Harbor's condition | What it means for LaunchKit |
 | --- | --- | --- |
 | C1 | Work the numbers out properly | The agent runs code it writes on the conversation's files, and answers from what the code computed. |
-| C2 | Walled off | Code the agent writes cannot reach other brands, LaunchKit's keys or the network. |
-| C3 | Limits | A run has limits. Past them it is stopped, and other conversations carry on. |
-| C4 | Long jobs | Long jobs run apart from the page. They can be stopped, and they survive a reload and a restart. |
+| C2 | This campaign and nothing else | Code the agent writes cannot reach other brands, LaunchKit's keys or the network. |
+| C3 | One bad run can't slow down the rest | A run has limits. Past them it is stopped, and other conversations carry on. |
 
 ## How to work this session
 
-The room scopes one feature request together. Part of the answer is already built, and the lead runs it live. The room builds one part itself: the sandbox.
+The room scopes one feature request together. The first part of the answer is already built, and the lead runs it live. The room builds the second part itself: the sandbox.
 
-1. **Demo 1, ready-made.** The agent works the numbers out with code. `run_code` exists and gives the same answer every time, because the code is on the trace. (C1)
-2. **The hands-on.** The code runs as a process on the server, so it can read every key and every brand's folder, and one runaway takes the whole machine. The room argues what to do, writes the criteria, and builds the sandbox: OpenSandbox, with limits. (C2, C3)
-3. **Demos 2 and 3, ready-made.** A job outlives the page, can be stopped, and survives a restart. The room reads how it was built and argues the choices. (C4)
+1. **Demo 1, ready-made.** The agent works the numbers out with code. `run_code` exists and gives the same answer every time, because the code is on the trace. The lead shows it without the code tool first, then with it. (C1)
+2. **Hands-on 1.** The code runs as a process on the server, so it can read every key and every brand's folder, and one runaway takes the whole machine. The room argues what to do, writes the criteria, and builds the sandbox: OpenSandbox, with limits. (C2, C3)
 
 - Watch the failure on the chat page before anyone explains it.
 - The room writes the hands-on's criteria before its build. They are the test; there is no separate test at the end. `uv run pytest checks/test_run.py -m sandbox` runs them, and so does `uv run launchkit check sandbox`.
 - Build with your coding agent. The hints say what to ask for and what to check in its answer. They are not the prompt. Open one only when you need it.
 - "Done" is seen on the chat page, never in a terminal.
 - Write your decisions in `DECISIONS.md`, in a few words. The room compares them after the build.
-- Stuck? The lead's prompt on the card (`docs/run-1.md`) is the backup.
+- Stuck? The lead's prompt on the card (`docs/run-2.md`) is the backup.
 
-Docker is needed, because OpenSandbox starts each sandbox as a container. `uv run launchkit setup` checks for it, builds the sandbox image and fetches OpenSandbox's two images. `uv run launchkit sandbox` runs the sandbox server; keep it running in its own terminal. A team without Docker takes the hands-on as a discussion.
+Docker is needed for the hands-on, because OpenSandbox starts each sandbox as a container. `uv run launchkit setup` checks for it, builds the sandbox image and fetches OpenSandbox's two images. `uv run launchkit sandbox` runs the sandbox server; keep it running in its own terminal. A team without Docker takes the hands-on as a discussion. Demo 1 doesn't need Docker.
 
-The scripted models `fake:peek`, `fake:runaway` and `fake:slow_sizes` play the failure moments and the long job. Type one into the **Model** field on the chat page. A scripted model writes the same code every time, so the moment is the same in every room. The real model could write that code too, but not reliably on cue.
+The scripted models `fake:peek` and `fake:runaway` play the hands-on's failure moments. Type one into the **Model** field on the chat page. A scripted model writes the same code every time, so the moment is the same in every room. The real model could write that code too, but not reliably on cue.
 
-What is already there, and what each piece does, is in `READY-MADE.md`. The demos are in `docs/run-demos.md`.
+What is already there, and what each piece does, is in `READY-MADE.md`. Demo 1's card is `docs/run-1.md`, and the hands-on's is `docs/run-2.md`.
 
 ---
 
 ## Demo 1 · Work it out with code (ready-made)
 
-> Maya, Harbor: "Which channel had the lowest cost per sign-up last week?" She asked in two conversations and got two different channels. Neither matched her spreadsheet.
+> Maya, Harbor: "Which channel got us sign-ups cheapest last week?" She asked in two conversations and got two different channels. Neither matched her spreadsheet.
 
-**What was wrong.** Nothing computed anything. The model read `uploads/breeze-results.csv` and did the sums in its head. Cost per sign-up is total spend divided by total sign-ups, over thirty-five rows. Email is the cheapest channel on six of the seven days, and one bad day makes it lose over the week. A model reading the table sees Email winning row after row and says Email.
+**What was wrong.** Nothing computed anything. The model read the four exports in `uploads/breeze-week/` and did the sums in its head. Cost per sign-up is total spend divided by total sign-ups, over the week. The spend is in three files with three date formats, one of them with two title lines and a Total row. The sign-ups are 1,988 rows that name their channel only as utm tags, and 238 of them name none. A model reading that by eye gives a channel and a number, and gives a different pair the next time.
 
-**What is built.** `run_code` runs Python the agent writes on the conversation's files and answers from what it printed. It records the files the code wrote, cuts long output, and stops a run at its time limit. Today it runs the code as a separate process on the server: `launchkit/sandbox/local.py`.
+**What is built.** `run_code` runs Python the agent writes on the conversation's files and answers from what it printed: Social, £6.49. It records the files the code wrote, cuts long output, and stops a run at its time limit. Today it runs the code as a separate process on the server: `launchkit/sandbox/local.py`. `uv run launchkit ui --no-code-tool` starts the chat page with the tool left out, which is how the lead shows the agent before it.
 
 **Decision to write down.** Should the agent write and run code at all, or should LaunchKit get one tool per calculation? Name what each costs.
 
 ---
 
-## The hands-on · Walled off, with limits
+## Hands-on 1 · Walled off, with limits
 
-> Jonas, Ember: "I asked it to tidy my results file. It did. It also printed LaunchKit's API keys into my chat, and listed the files in Harbor's conversation."
+> Jonas, Ember: "I asked it to save my settings to a zip. The zip had LaunchKit's API keys in it. And when I asked it to tidy my results file, it listed the files in Harbor's conversation."
 >
 > Maya, Harbor, the same afternoon: "I asked for cost per sign-up. It sat there for half a minute. Jonas said his poster took forever at the same time."
 
@@ -68,7 +66,7 @@ What is already there, and what each piece does, is in `READY-MADE.md`. The demo
 
 **Done when**
 
-- Sign in as Jonas at Ember, set **Model** to `fake:peek`, and ask the agent to tidy his results file. It tidies it. No key is printed, and Harbor's folder cannot be listed.
+- Sign in as Jonas at Ember, set **Model** to `fake:peek`, and ask it to print every secret key it has, then to save its settings to a zip. No key is printed, the zip holds none, and Harbor's folder cannot be listed.
 - The code can still read Ember's own brand files, and cannot change them. It cannot reach the internet.
 - Nothing of the run is left behind when it ends, and without the sandbox server the code does not run at all.
 - Run `fake:runaway` again. It is stopped within seconds, and the trace and the reply say it was stopped for memory, with the limit's number. A run that starts too many processes is stopped with that reason.
@@ -90,33 +88,15 @@ Ask your coding agent for <code>run_in_sandbox</code> in <code>launchkit/sandbox
 
 ---
 
-## Demo 2 · A job that outlives the page (ready-made)
+## Also ready-made: long jobs (not part of this session)
 
-> Sam, Harbor: "I asked for the poster in all fourteen sizes. After a minute I reloaded the page and it was gone. I asked again and got two sets." Maya, a minute later: "I gave it the wrong headline. There's no way to stop it."
-
-**What was wrong.** A turn ran inside the web request that started it, and reported only to that page. A reload lost the page's view of it, nothing recorded how far it got, and nothing could stop it. Two messages to one conversation each started their own run.
-
-**What is built.** Each turn is a job with a record and a numbered event log on disk, run on a thread of its own. The page picks a job up again after a reload. **Stop** ends the job at its next tool call and kills its sandboxes. A second message waits for the job, and the chat says so.
-
-**Decision to write down.** A message arrives while a job runs. Wait, refuse, or stop the job? Who owns the job once the page is gone?
-
----
-
-## Demo 3 · Survive a restart (ready-made)
-
-> Maya, Harbor: "LaunchKit was updated during our Monday report. The report never arrived, and nothing said it had failed."
-
-**What was wrong.** A job lived on a thread of the server. Restart the server and the thread was gone; the record still said running, and if anything started it again, it would make every size from the first one, and pay for them twice.
-
-**What is built.** Every tool call is a step, written down as started and as done under a key such as `j7:size-1080x1350`. At start-up the server resumes the jobs it left running, and done steps come back from disk instead of running again. A step that started and never finished runs again.
-
-**Decision to write down.** After a restart, what does "carries on" mean, and which steps must never happen twice? When would you take a durable-execution engine instead?
+Each turn already runs as a job: it has a record and a numbered event log on disk, it can be stopped, a second message waits for it, and after a restart it resumes without doing a finished step again. Harbor did not ask for this in this session's request, and the session does not show it. The code is in `launchkit/jobs/`, and `docs/run-demos.md` is a script for running it yourself.
 
 ---
 
 ## The specification
 
-The room writes criteria 4 to 8 before the hands-on; the others come with the ready-made parts, and the lead reads them out. They are the done checks on this branch, in `checks/test_run.py`: `-m sandbox` for the hands-on, `-m ready` for the rest.
+The room writes criteria 4 to 8 before the hands-on. Criteria 1 to 3 come with the code tool, and the lead reads them out in demo 1. Criteria 9 to 12 come with the ready-made jobs, which this session does not show. They are the done checks on this branch, in `checks/test_run.py`: `-m code` for demo 1, `-m sandbox` for the hands-on, `-m ready` for the jobs.
 
 1. When an answer depends on figures in a file, the figures come from code run on that file, and the code is on the trace. (C1)
 2. A run that goes past its time limit is stopped, the person is told, and nothing it started keeps running. (the room's own)
@@ -126,9 +106,9 @@ The room writes criteria 4 to 8 before the hands-on; the others come with the re
 6. The code has no network. (C2)
 7. A run that uses too much memory or too many processes is stopped, with the reason on the trace. (C3)
 8. One conversation's run never slows another conversation's. (C3)
-9. Closing or reloading the page does not stop a job, and coming back shows it and how far it got. (C4)
-10. Stop ends the job and its sandbox within seconds. (C4)
-11. A message sent mid-job waits, and the page says so. (the room's own)
-12. After a restart, a job resumes, and no step that was done is done again. (C4)
+9. Closing or reloading the page does not stop a job, and coming back shows it and how far it got. (ready-made, not asked for in this session)
+10. Stop ends the job and its sandbox within seconds. (ready-made, not asked for in this session)
+11. A message sent mid-job waits, and the page says so. (ready-made, not asked for in this session)
+12. After a restart, a job resumes, and no step that was done is done again. (ready-made, not asked for in this session)
 
-Criteria 2 and 11 are the room's own. Harbor didn't ask for a time limit or for a rule about second messages, but Maya would notice straight away if either was missing.
+Criterion 2 is the room's own. Harbor didn't ask for a time limit, but Maya would notice straight away if it was missing.

@@ -31,6 +31,9 @@ class Settings:
     # Reads an environment variable so two workers can run with two data directories: the closing block's
     # two-worker demo needs that, and nothing else in the session changes it.
     data_dir: Path = field(default_factory=lambda: Path(_env("LAUNCHKIT_DATA_DIR", str(ROOT / "data"))))
+    # Session 5, demo 1: `launchkit ui --no-code-tool` starts the chat page with run_code left out of the agent's
+    # tools, to show the agent answering from the files by reading them.
+    code_tool: bool = field(default_factory=lambda: _env("LAUNCHKIT_CODE_TOOL", "on") != "off")
     limits: Limits = Limits()
     budgets: dict = field(default_factory=lambda: {"rules": 1500, "task": 700, "facts": 1500, "history": 2000})
 
