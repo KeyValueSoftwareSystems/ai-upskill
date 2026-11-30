@@ -10,8 +10,4 @@ One line each, in your own words. The room compares them after the build.
 
 ## 4. Which limits does a run need, and what number did you pick for each? Which ones belong to each request, and which to the sandbox server? Which would you lower first with forty brands on one machine?
 
-## 5. A message arrives while a job runs: wait, refuse, or stop the job? Who owns the job once the page is gone?
-
-## 6. After a restart, what does "carries on" mean, and which steps must never happen twice? When would you take a durable-execution engine instead?
-
-## 7. Why the scripted models: what does the room lose by not watching the real model make these mistakes, and what does it gain?
+## 5. Why the scripted models: what does the room lose by not watching the real model make these mistakes, and what does it gain?

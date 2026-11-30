@@ -1,6 +1,6 @@
 """The hands-on: run the agent's code in an OpenSandbox sandbox, with limits.
 
-Not built yet. The room builds it after watching fake:peek and fake:runaway (docs/run-1.md).
+Not built yet. The room builds it after watching fake:peek and fake:runaway (docs/run-2.md).
 
 The ready-made runner in local.py starts the code as a child of the server. On the chat page, the code Jonas's agent
 wrote to tidy his results printed LaunchKit's keys and listed Harbor's folder, and `fake:runaway` took every core

@@ -70,6 +70,7 @@ markers = [
     "stage2: Session 4, build 2: an edit tool",
     "stage3: Session 4, build 3: one check every path passes, and the brand's shared files",
     "stretch: Session 4, optional stretch after build 2: an edit that refuses when the file moved on",
-    "sandbox: Session 5 (test_run.py), the hands-on: the agent's code runs in an OpenSandbox sandbox, with limits",
-    "ready: Session 5 (test_run.py): the ready-made code tool, jobs, Stop and resume",
+    "code: Session 5 (test_run.py), demo 1: the ready-made code tool",
+    "sandbox: Session 5 (test_run.py), hands-on 1: the agent's code runs in an OpenSandbox sandbox, with limits",
+    "ready: Session 5 (test_run.py): the ready-made jobs, Stop and resume",
 ]

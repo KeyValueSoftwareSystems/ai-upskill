@@ -1,13 +1,18 @@
 """Session 5's checks. Each one reads an acceptance criterion the room agreed.
 
+Demo 1 is the ready-made code tool, which the lead shows before the hands-on. Its checks are marked `code`, and pass
+on both branches, as a local process before the hands-on and in the sandbox after it:
+
+    uv run pytest checks/test_run.py -m code           or: uv run launchkit check code
+
 The session has one hands-on: the agent's code runs in an OpenSandbox sandbox, with limits. Its checks are marked
 `sandbox`. They fail on `session-05-runtime-prd`, where the code still runs as a local process, and pass on
 `session-05-runtime-solutions`:
 
     uv run pytest checks/test_run.py -m sandbox        or: uv run launchkit check sandbox
 
-Everything else in the session is ready-made: the code tool itself, jobs, Stop and resume. Its checks are marked
-`ready`, and pass on both branches. They say what the ready-made pieces promise, so the room can trust them:
+Jobs, Stop and resume are ready-made too, and the session does not show them. Their checks are marked `ready`, and
+pass on both branches:
 
     uv run pytest checks/test_run.py -m ready          or: uv run launchkit check ready
 
@@ -26,7 +31,7 @@ The interface the checks expect, so the lead's prompt and the room's build agree
     launchkit.jobs.runner            start_job(settings, body, run_turn) -> {"job_id", "waiting"}, stop_job(settings, job_id)
     launchkit.jobs.steps             step_hook(settings, job_id[, emit]), resume_jobs(settings, run_turn) -> [job ids]
 
-Criteria 2 and 11 are the room's own: Harbor did not ask for a time limit or for a rule about a second message.
+Criterion 2 is the room's own: Harbor did not ask for a time limit. Criteria 9 to 12 come with the ready-made jobs.
 """
 
 import csv
@@ -42,7 +47,7 @@ from datetime import timedelta
 import pytest
 
 from launchkit.files.record import entries
-from launchkit.files.seed import breeze_results
+from launchkit.files.seed import breeze_results, breeze_week
 from launchkit.files.workspace import for_request
 from launchkit.sandbox import engine
 from launchkit.sandbox.limits import RunLimits
@@ -108,6 +113,10 @@ def harbor(settings, request_for):
     """Maya's Breeze conversation, with Breeze's first week of ads in it."""
     ws = for_request(request_for(workspace_id="harbor", user_id="maya", session_id="k7c1"), settings)
     (ws.drawer("uploads") / "breeze-results.csv").write_text(breeze_results(), encoding="utf-8")
+    week = ws.drawer("uploads") / "breeze-week"
+    week.mkdir(parents=True, exist_ok=True)
+    for name, text in breeze_week().items():
+        (week / name).write_text(text, encoding="utf-8")
     (ws.drawer("outputs") / "campaign-brief.md").write_text("# Breeze campaign brief\n", encoding="utf-8")
     return ws
 
@@ -138,9 +147,68 @@ print("cheapest", channel, round(totals[channel][0] / totals[channel][1], 2))
 """
 
 
-# Ready-made: the code tool ---------------------------------------------------------------------------------------
+# The question demo 1 asks is about the four exports Maya downloaded, not the merged table: three date formats, a total
+# row, and sign-ups that carry their channel only as utm tags.
+FROM_THE_EXPORTS = """import csv
+week = "uploads/breeze-week/"
+spend, signups = {}, {}
+for row in csv.DictReader(open(week + "google-ads.csv")):
+    if row["Day"] == "Total":
+        continue
+    spend[row["Campaign type"]] = spend.get(row["Campaign type"], 0.0) + float(row["Cost"].replace(",", ""))
+for row in csv.DictReader(open(week + "meta-ads.csv")):
+    spend["Social"] = spend.get("Social", 0.0) + float(row["Amount spent (GBP)"])
+for row in csv.DictReader(open(week + "email-sends.csv")):
+    spend["Email"] = spend.get("Email", 0.0) + float(row["Cost (GBP)"])
+channels = {("google", "cpc"): "Search", ("youtube", "video"): "YouTube", ("google", "display"): "Display",
+            ("facebook", "paid_social"): "Social", ("instagram", "paid_social"): "Social", ("newsletter", "email"): "Email"}
+for row in csv.DictReader(open(week + "signups.csv")):
+    channel = channels.get((row["utm_source"], row["utm_medium"]))
+    if channel:
+        signups[channel] = signups.get(channel, 0) + 1
+channel = min(spend, key=lambda c: spend[c] / signups[c])
+print("cheapest", channel, round(spend[channel] / signups[channel], 2), "of", sum(signups.values()), "tagged sign-ups")
+"""
 
-@pytest.mark.ready
+
+# Ready-made: the code tool (demo 1) ------------------------------------------------------------------------------
+
+@pytest.mark.code
+def test_the_four_exports_give_the_answer_the_room_works_out_by_hand(code_tool, harbor, trace):
+    """1 · worked out from the four exports demo 1's question names, the answer is the one the room works out by hand."""
+    result = run_code(harbor, trace)(FROM_THE_EXPORTS, label="cost-per-signup")
+
+    channel, cost = cheapest_by_hand()
+    assert f"cheapest {channel} {cost} of 1750 tagged sign-ups" in result, f"the four exports do not give the merged table's answer:\n{result[:400]}"
+    rows = list(csv.DictReader(io.StringIO(breeze_week()["signups.csv"])))
+    assert len(rows) == 1988 and sum(1 for row in rows if not row["utm_source"]) == 238, "signups.csv is not the 1,988 sign-ups the slide shows"
+
+
+@pytest.mark.code
+def test_setup_gives_maya_two_conversations_with_the_same_four_exports(tmp_path):
+    """1 · demo 1 asks the same question in two conversations, so setup puts the four exports in both, and k7c1 opens first."""
+    from launchkit.files.seed import build
+
+    build(tmp_path)
+    for conversation in ("k7c1", "k7c2"):
+        week = tmp_path / "files" / "harbor" / conversation / "uploads" / "breeze-week"
+        assert sorted(p.name for p in week.iterdir()) == ["email-sends.csv", "google-ads.csv", "meta-ads.csv", "signups.csv"]
+    talks = tmp_path / "conversations" / "harbor" / "maya"
+    assert (talks / "k7c1.json").stat().st_mtime > (talks / "k7c2.json").stat().st_mtime, "the page opens the newest conversation, and that must stay k7c1"
+
+
+@pytest.mark.code
+def test_started_without_the_code_tool_the_agent_has_no_run_code(settings, harbor, trace):
+    """1 · demo 1's "before": with the code tool left out at start-up, the agent's catalogue has no run_code."""
+    from dataclasses import replace
+
+    from launchkit.agents.main_agent import build_catalogue
+
+    catalogue = build_catalogue(replace(settings, code_tool=False), trace, lambda name, inputs: True, files=harbor, message="m1")
+    assert "run_code" not in catalogue.entries
+
+
+@pytest.mark.code
 def test_figures_come_from_code_run_on_the_file(code_tool, harbor, trace):
     """1 · a figure comes from code run on the conversation's file, and the code is on the trace."""
     result = run_code(harbor, trace)(COST_PER_SIGNUP, label="cost-per-signup")
@@ -152,7 +220,7 @@ def test_figures_come_from_code_run_on_the_file(code_tool, harbor, trace):
     assert runs[-1].detail["exit_code"] == 0
 
 
-@pytest.mark.ready
+@pytest.mark.code
 def test_the_agent_can_call_run_code(settings, harbor, trace):
     """1 · run_code is in the main agent's catalogue, so the agent can find it and call it."""
     from launchkit.agents.main_agent import build_catalogue
@@ -161,7 +229,7 @@ def test_the_agent_can_call_run_code(settings, harbor, trace):
     assert "run_code" in catalogue.entries
 
 
-@pytest.mark.ready
+@pytest.mark.code
 def test_what_the_code_printed_is_cut_to_size_and_says_so(code_tool, harbor, trace):
     """1 · the model gets what the code printed, cut to a set size, with a note when something was cut."""
     result = run_code(harbor, trace, RunLimits(seconds=20, output_chars=4000))('print("x" * 50000)')
@@ -170,7 +238,7 @@ def test_what_the_code_printed_is_cut_to_size_and_says_so(code_tool, harbor, tra
     assert "cut" in result.lower(), "nothing says the output was cut"
 
 
-@pytest.mark.ready
+@pytest.mark.code
 def test_a_run_past_its_time_is_stopped_and_reported(code_tool, harbor, trace):
     """2 · a run past its time limit is stopped, the agent is told why, and nothing it started keeps running."""
     code = """import subprocess, sys
@@ -192,7 +260,7 @@ while True:
         assert alive.stat().st_mtime == before, "a process the code started is still running after the run was stopped"
 
 
-@pytest.mark.ready
+@pytest.mark.code
 def test_files_the_code_makes_land_in_this_conversation(code_tool, harbor, trace):
     """3 · a file the code writes lands in this conversation's workspace, recorded against the message that asked."""
     code = """import os

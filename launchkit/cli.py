@@ -211,7 +211,7 @@ TOOLS_STEPS = sorted(p.stem.removeprefix("test_") for p in (ROOT / "checks").glo
 ORCH_STEPS = sorted(p.stem.removeprefix("test_") for p in (ROOT / "checks").glob("test_orch*.py"))
 MEM_STEPS = sorted(p.stem.removeprefix("test_") for p in (ROOT / "checks").glob("test_mem*.py"))
 FILES_STAGES = [f"stage{n}" for n in range(1, 4)]  # Session 4: one check file, a marker per stage
-RUN_STAGES = ["sandbox", "ready"]                   # Session 5: checks/test_run.py, the hands-on and the ready-made parts
+RUN_STAGES = ["code", "sandbox", "ready"]           # Session 5: checks/test_run.py, demo 1, the hands-on and the ready-made parts
 ORCH_GATE = ORCH_STEPS + [name for name in TOOLS_STEPS if name in ("tools3", "tools4", "tools5")]
 
 
@@ -318,6 +318,12 @@ def cmd_setup(args):
 def cmd_ui(args):
     import uvicorn
 
+    if args.no_code_tool:
+        # The server reads this when it starts, and a reload starts it again with the same environment.
+        import os
+
+        os.environ["LAUNCHKIT_CODE_TOOL"] = "off"
+        console.print("[yellow]Started without the code tool:[/yellow] the agent has no run_code. Start again without --no-code-tool to give it back.")
     console.print(f"LaunchKit chat page: http://127.0.0.1:{args.port}")
     if args.no_reload:
         uvicorn.run("launchkit.web.app:app", host="127.0.0.1", port=args.port, log_level="warning")
@@ -380,7 +386,7 @@ def main(argv=None):
     explain.add_argument("--show", action="store_true", help="print the system message as sent")
     explain.set_defaults(func=cmd_explain)
 
-    check = sub.add_parser("check", help="prove a step with the fakes: check 0..4 or all; retrieval: check rag1.. or rag; orchestration: check orch0.. or orch; files: check stage1..3 or files; runtime: check sandbox, ready or run")
+    check = sub.add_parser("check", help="prove a step with the fakes: check 0..4 or all; retrieval: check rag1.. or rag; orchestration: check orch0.. or orch; files: check stage1..3 or files; runtime: check code, sandbox, ready or run")
     check.add_argument("step", choices=["0", "1", "2", "3", "4", "onboard", "setup", "all", *RAG_STEPS, "rag", *TOOLS_STEPS, *ORCH_STEPS, "orch", *MEM_STEPS, "mem", *FILES_STAGES, "files", *RUN_STAGES, "run"])
     check.set_defaults(func=cmd_check)
 
@@ -398,6 +404,7 @@ def main(argv=None):
     ui = sub.add_parser("ui", help="start the chat page")
     ui.add_argument("--port", type=int, default=8000)
     ui.add_argument("--no-reload", action="store_true", help="do not restart the server and reload the page when code changes")
+    ui.add_argument("--no-code-tool", action="store_true", help="Session 5, demo 1: leave run_code out of the agent's tools")
     ui.set_defaults(func=cmd_ui)
 
     args = parser.parse_args(argv)

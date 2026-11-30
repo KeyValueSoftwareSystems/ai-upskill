@@ -20,7 +20,11 @@ What it makes, and which requirement each part is there for:
 
 Session 5 adds, on top of Session 4's state:
 
-    data/files/harbor/k7c1/uploads/breeze-results.csv   Breeze's first week of ads, one row per channel per day  (S5: 1, 3)
+    data/files/harbor/k7c1/uploads/breeze-week/         the four exports Maya downloaded: google-ads.csv,       (S5: 1)
+                                                        meta-ads.csv, email-sends.csv and signups.csv
+    data/files/harbor/k7c1/uploads/breeze-results.csv   the same week merged, one row per channel per day        (S5: 1, 3)
+    data/files/harbor/k7c2/uploads/breeze-week/         the same four exports in Maya's second conversation,    (S5: 1)
+                                                        where demo 1 asks the same question again
     data/files/harbor/k7c1/outputs/breeze-poster.png    the approved Breeze poster the fourteen sizes are cut from (S5: 4, 5)
     data/files/ember/t3a9/uploads/autumn-results.csv    Jonas's own results file, the one he asks the agent to tidy (S5: 2)
     data/jobs/                                          emptied, so no job from an earlier run is left over       (S5: 4, 5)
@@ -28,6 +32,7 @@ Session 5 adds, on top of Session 4's state:
 Everything except Maya's approved campaign brief lands in shared folders on purpose. That is the system the room inherits.
 
     data/conversations/harbor/maya/k7c1.json    Maya's Breeze conversation, with a fixed id          (all)
+    data/conversations/harbor/maya/k7c2.json    Maya's second look at Breeze's week (Session 5)      (S5: 1)
     data/conversations/harbor/sam/s5b2.json     Sam's, the intern who added the voice-over           (1)
     data/conversations/ember/jonas/t3a9.json    Jonas's autumn posters                               (5)
 
@@ -40,6 +45,7 @@ Run it:  uv run launchkit setup
 """
 
 import json
+import os
 import shutil
 import sys
 import time
@@ -142,6 +148,11 @@ CONVERSATIONS = {
         ("user", "Research five competitors for the campaign and tell me what to avoid copying."),
         ("assistant", "Five competitors read. Two of them lean on a lifetime-guarantee line, so Breeze should not. The rest sell on price or on convenience, which leaves warranty and durability open to us."),
     ],
+    # Session 5, demo 1: the same four exports, uploaded again, so the same question can be asked in a second conversation.
+    ("harbor", "maya", "k7c2"): [
+        ("user", "A second look at Breeze's first week. I've uploaded the same four exports here."),
+        ("assistant", "The four exports are in uploads/breeze-week/: google-ads.csv, meta-ads.csv, email-sends.csv and signups.csv."),
+    ],
     ("harbor", "sam", "s5b2"): [
         ("user", "Add a voice-over to the winning Breeze poster."),
         ("assistant", "Done. The voice-over is saved with the poster's other versions."),
@@ -191,6 +202,79 @@ def breeze_results() -> str:
                 signups = int(signups * 1.45)
             rows.append(f"2026-11-{day},{channel},{spend:.2f},{impressions},{clicks},{signups}")
     return "\n".join(rows) + "\n"
+
+
+# How a sign-up on Harbor's site says where it came from: the utm tags on the link the person followed. Google's export
+# calls the Video channel YouTube. A sign-up with no tags came from nowhere the ads can claim.
+UTM_TAGS = {
+    "Search": [("google", "cpc")],
+    "Video": [("youtube", "video")],
+    "Display": [("google", "display")],
+    "Social": [("facebook", "paid_social"), ("instagram", "paid_social")],
+    "Email": [("newsletter", "email")],
+}
+UNTAGGED_A_DAY = 34
+MONTHS = {11: "Nov"}
+
+
+def breeze_week() -> dict[str, str]:
+    """The same week as breeze_results, the way Maya downloads it: four exports, each in its own shape.
+
+    google-ads.csv has Search, YouTube and Display, dates as 14/11/2026, thousands with commas, and a Total row at the
+    bottom. meta-ads.csv has Social, dates as 2026-11-14, and its own column names. email-sends.csv has one row per
+    send with its cost, dates as "Nov 14, 2026". signups.csv has one row per sign-up on Harbor's site, 1,988 of them,
+    and says the channel only as utm tags; 238 have none. Worked out properly, the four files give the merged table's
+    answer. Read by eye, they do not: that is demo 1.
+    """
+    import csv
+    import io
+    import random
+
+    rows = list(csv.DictReader(io.StringIO(breeze_results())))
+    rng = random.Random(55)
+
+    def table(header: list[str], lines: list[list]) -> str:
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(lines)
+        return out.getvalue()
+
+    google, cost, shown, clicked = [], 0.0, 0, 0
+    for row in rows:
+        if row["channel"] in ("Search", "Video", "Display"):
+            year, month, day = row["date"].split("-")
+            name = "YouTube" if row["channel"] == "Video" else row["channel"]
+            google.append([f"{day}/{month}/{year}", name, f"{float(row['spend']):,.2f}", f"{int(row['impressions']):,}", f"{int(row['clicks']):,}"])
+            cost, shown, clicked = cost + float(row["spend"]), shown + int(row["impressions"]), clicked + int(row["clicks"])
+    google.append(["Total", "", f"{cost:,.2f}", f"{shown:,}", f"{clicked:,}"])
+
+    meta = [[row["date"], row["date"], "Breeze launch · Social", row["spend"], row["impressions"], row["clicks"]]
+            for row in rows if row["channel"] == "Social"]
+
+    email = []
+    for row in rows:
+        if row["channel"] == "Email":
+            year, month, day = (int(part) for part in row["date"].split("-"))
+            email.append([f"{MONTHS[month]} {day}, {year}", f"Breeze launch, day {day - 13}", row["impressions"], row["clicks"], row["spend"]])
+
+    signups = []
+    for row in rows:
+        for _ in range(int(row["signups"])):
+            source, medium = rng.choice(UTM_TAGS[row["channel"]])
+            signups.append((row["date"], source, medium, "breeze-launch"))
+    for day in sorted({row["date"] for row in rows}):
+        signups.extend((day, "", "", "") for _ in range(UNTAGGED_A_DAY))
+    stamped = sorted((f"{day}T{rng.randrange(6, 24):02d}:{rng.randrange(60):02d}:{rng.randrange(60):02d}Z", source, medium, campaign)
+                     for day, source, medium, campaign in signups)
+
+    return {
+        "google-ads.csv": table(["Day", "Campaign type", "Cost", "Impr.", "Clicks"], google),
+        "meta-ads.csv": table(["Reporting starts", "Reporting ends", "Campaign name", "Amount spent (GBP)", "Impressions", "Link clicks"], meta),
+        "email-sends.csv": table(["Send date", "Campaign", "Recipients", "Clicks", "Cost (GBP)"], email),
+        "signups.csv": table(["signed_up_at", "signup_id", "utm_source", "utm_medium", "utm_campaign"],
+                             [[when, f"s{n:04d}", source, medium, campaign] for n, (when, source, medium, campaign) in enumerate(stamped, 1)]),
+    }
 
 
 AUTUMN_RESULTS = """Date , Channel,Spend (GBP),Clicks ,Sign ups
@@ -271,6 +355,12 @@ def build(data: Path) -> None:
     # Session 5: Breeze's first week of ads and its approved poster in Maya's conversation, and Jonas's own results.
     (breeze / "uploads").mkdir(parents=True, exist_ok=True)
     (breeze / "uploads" / "breeze-results.csv").write_text(breeze_results(), encoding="utf-8")
+    # The four exports go into both of Maya's conversations: demo 1 asks the same question in each.
+    for conversation in ("k7c1", "k7c2"):
+        week = data / "files" / "harbor" / conversation / "uploads" / "breeze-week"
+        week.mkdir(parents=True, exist_ok=True)
+        for name, text in breeze_week().items():
+            (week / name).write_text(text, encoding="utf-8")
     (breeze / "outputs" / "breeze-poster.png").write_bytes(breeze_poster())
     jonas_uploads = data / "files" / "ember" / "t3a9" / "uploads"
     jonas_uploads.mkdir(parents=True, exist_ok=True)
@@ -284,6 +374,10 @@ def build(data: Path) -> None:
             "session_id": session,
             "turns": [{"role": r, "text": t, "files": []} if r == "user" else {"role": r, "reply": t, "files": []} for r, t in turns],
         }, indent=2), encoding="utf-8")
+    # The page opens a person's newest conversation. Maya's is k7c1, so her second one is dated a minute earlier.
+    second = data / "conversations" / "harbor" / "maya" / "k7c2.json"
+    earlier = (data / "conversations" / "harbor" / "maya" / "k7c1.json").stat().st_mtime - 60
+    os.utime(second, (earlier, earlier))
 
     # The prefix case for stage 3: a conversation whose name starts the same way as Jonas's t3a9.
     lookalike = data / "files" / "ember" / "t3a9-old"
