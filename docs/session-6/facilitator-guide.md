@@ -1,8 +1,9 @@
 # Session 6 · Facilitator guide
 
-About two hours, in the deck's six parts: the problem (10 minutes), read a trace (20), the hands-on (25), practise
-(15, three tickets), a week after go-live (25: Monday, Wednesday, Friday), the quiz and wrap-up (20). Participants write no code. This branch (`-solutions`) is
-`-prd` with `LOOP_GUARD=2` switched on and these notes.
+About 110 minutes, in the deck's six parts (`slides.html`, next to this guide): the problem (10 minutes), read a trace
+(20), the hands-on (25), three tickets (15), a week after go-live (20: Monday, Wednesday, Friday), the quiz (10) and
+wrap-up (10). Participants write no code. This branch (`-solutions`) is `-prd` with `LOOP_GUARD=2` switched on and
+these notes.
 
 **Find every trace by its session id, never its trace id.** Replay gives every trace a new id in every project; the
 session ids below are the same everywhere. In Netra: Traces, set the time range (below), then filter Session ID.
@@ -235,12 +236,17 @@ Answers: `seeded-failures.md`. **The session ids are the script's numbers, not t
 
 For every ticket: Netra → Traces → last 6 hours → Environment = development → Session ID as below → open the trace.
 
-**Ticket 1 · The quiet error: `seeded-2`.** Before any method slide. Symptom: "Anything new from Breeze's competitors
+**G3 · Ticket 1 · The quiet error: `seeded-2`.** Before any method slide; let the room try for about 3 minutes. If
+they stall: read what the tool returned, not only its status. Symptom: "Anything new from Breeze's competitors
 this week?" got "Nothing new from Breeze this week", and nothing is red. Open the `run_tool` span: input `search_web`,
 output `"status": "success"` with the result "Search quota exceeded for this month…". Every span green.
 
-**The method slides** come after ticket 1. For "the first span that went wrong", if you want it live: `0570f376`, the
-first `search_web` span.
+**G0, G2: the method, then the traps**, named as what the room just did. G2's middle box (an error flag misses
+failures that never raise) is ticket 1.
+
+**G4 · Tickets 2 and 3**, about 3 minutes each, symptom only. For one of them, ask your own coding agent through the
+Netra MCP, live on screen: "Open the trace for session seeded-1 and tell me how the tool was chosen." It works on any
+trace, not only Harbor's.
 
 **Ticket 2 · The wrong tool: `seeded-1`.** Symptom: the Flask Trail 750's warranty came back as two years, "from what
 the web says"; it is five. Open, in order:
@@ -258,11 +264,13 @@ what is scripted: the `choose a tool` span stands in for the model's choice (par
 the trace: one `turn` span, nothing under it. Clear the Session ID filter, filter Name = `save_memory`: a root span in a
 trace of its own, with no session, user or brand.
 
-## Part 5 · A week after go-live (25 minutes)
+## Part 5 · A week after go-live (20 minutes)
 
-Three days of the week, each with something live in the group's project.
+Harbor's fix shipped. Three days, three decisions: Monday what we keep (D1, D2), Wednesday what it costs
+(D3), Friday what wakes someone up (D4, D5). Each day opens with something live in the group's project, then a
+question to the room.
 
-### Monday: the same request in development and in production
+### Monday (D1): the same request in development and in production
 
 Two browser tabs, side by side. In each: Netra → Traces → last 6 hours → Session ID = `demo-live` in one, `demo-prod`
 in the other → open the trace.
@@ -276,7 +284,7 @@ in the other → open the trace.
 Then the redaction slide: `launchkit/observability.py`, `Redact` and `_before_export` (the leak story is in part 2's
 notes).
 
-### Wednesday: what it costs
+### Wednesday (D3): what it costs
 
 1. Netra → Traces → last 6 hours → Environment = production → Session ID = `8fa146f2` → open the trace (any trace
    works; this one is short).
@@ -298,7 +306,10 @@ The figures are the recording's, the same in every project: replay keeps the tok
 (checked: a replayed `8fa146f2` costs the same $0.00402). Members' own development runs add to the totals if the
 Environment filter is left off.
 
-### Friday: the numbers behind today
+### Friday (D5): the numbers behind today
+
+D4 (2 a.m., another tool loops) is a story slide: no live moment. D5, live:
+
 
 - Dashboards → "Harbor since the release (Session 6)": Research latency by brand, then the two searches-per-request
   widgets.
@@ -306,6 +317,9 @@ Environment filter is left off.
   turns from hands-on step 4.
 - Alerts → create a rule: show the form (the metric, a filter on the research span, the threshold, the window, the
   contact point) and close it **without saving**. Group projects have no contact point; nothing fires.
+
+The last discussion (how much of a trace you need to replay it as a test) links back to Monday: `demo-prod` has no
+prompt or reply, so it cannot be replayed exactly; `demo-live` can.
 
 ## Part 6 · Quiz and wrap-up (20 minutes)
 
