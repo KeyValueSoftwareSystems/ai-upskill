@@ -25,8 +25,8 @@ searches per request, the research span's latency, the turn's latency.
 
 ## 3 · One trace, and a question
 
-The lead opens a Harbor v4 production trace on screen: five `search_web` calls, each "No pages found". The prompts are
-redacted; the count and the timing are not.
+The lead opens a Harbor v4 production trace on screen: five `search_web` calls, each "No pages found". The request,
+prompts and replies are redacted; the searches, their results, the count and the timing are not.
 
 > Why is Harbor slow since the v4 release? Compare Harbor's production traces on agent_version v3 and v4.
 

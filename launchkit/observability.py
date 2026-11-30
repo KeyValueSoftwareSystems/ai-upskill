@@ -8,7 +8,8 @@ What is set up here, and why:
      makes them, so OPENAI sees them; LITELLM sees nothing. THREADING carries the turn into the research agents' threads.
   2. Who the turn is for: conversation, user and brand (tenant) come from the signed-in request, never from the model.
   3. Which prompt and which build answered: prompt_version and agent_version on every span.
-  4. Content by environment: kept in development, where it is test data; redacted everywhere else.
+  4. Content by environment: kept in development, where it is test data. Everywhere else, what the customer typed and
+     what the model wrote are redacted; what went into and came out of the tools stays, so a trace can still be debugged.
 
 Without NETRA_OTLP_ENDPOINT nothing is sent and nothing changes: LaunchKit's own trace still shows every turn.
 """
@@ -50,18 +51,20 @@ class Stamp(SpanProcessor):
 
 
 class Redact(SpanProcessor):
-    """Outside development: prompts, replies and tool inputs are a customer's, so they never leave the process, and
-    anything shaped like a key is masked wherever it appears. Token counts and timings are kept.
+    """Outside development: the customer's request, the prompts and the model's replies are a customer's, so they never
+    leave the process. Tool spans keep what went in and came out ("No pages found for ..."): that is what you debug
+    from. Anything shaped like a key is masked everywhere, tool spans included. Token counts and timings are kept.
     Netra's own switches don't do this in SDK 1.3.0: trace_content=False still records prompts, and
     enable_scrubbing also wipes the token counts, so cost goes blank."""
 
     def on_end(self, span):
         # Netra's processors write content until the span ends, so clean it here, the last step before export.
-        span._attributes = {key: self.clean(key, value) for key, value in (span.attributes or {}).items()}
+        tool = (span.attributes or {}).get("netra.span.type") == "TOOL"
+        span._attributes = {key: self.clean(key, value, tool) for key, value in (span.attributes or {}).items()}
 
     @staticmethod
-    def clean(key, value):
-        if CONTENT.match(key):
+    def clean(key, value, tool=False):
+        if CONTENT.match(key) and not tool:
             return HIDDEN
         return SECRET.sub("[secret]", value) if isinstance(value, str) else value
 

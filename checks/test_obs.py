@@ -113,7 +113,7 @@ def test_one_trace_with_ids_and_versions(turn):
 
 
 def test_redacted_outside_development(tmp_path):
-    """Outside development, no prompt, reply or tool input reaches the exporter and keys are masked; the rest is kept"""
+    """Outside development, no request, prompt or reply reaches the exporter and keys are masked; tool results and the rest are kept"""
     import json
     import os
     import subprocess
@@ -125,9 +125,12 @@ def test_redacted_outside_development(tmp_path):
     done = subprocess.run([sys.executable, str(script), str(tmp_path)], capture_output=True, text=True, env=env, cwd=ROOT, timeout=300)
     sent = [json.loads(line[5:]) for line in done.stdout.splitlines() if line.startswith("SENT ")]
     assert sent, f"no spans came back from the production turn:\n{done.stderr[-1500:]}"
-    leaks = [(span["name"], key) for span in sent for key, value in span["attributes"].items()
+    tool = lambda span: span["attributes"].get("netra.span.type") == "TOOL"
+    leaks = [(span["name"], key) for span in sent if not tool(span) for key, value in span["attributes"].items()
              if observability.CONTENT.match(key) and value != observability.HIDDEN]
     assert not leaks, f"content left the process in production: {leaks[:8]}"
+    searches = [span for span in sent if span["name"] == "search_web"]
+    assert searches and all(span["attributes"].get("output") not in (None, observability.HIDDEN) for span in searches), "the search results were hidden"
     assert observability.TEST_SECRET not in json.dumps(sent), "the test key reached the exporter"
     kept = [span for span in sent if span["attributes"].get("gen_ai.request.model") and span["attributes"].get("netra.tenant_id") == "harbor"]
     assert kept, "the model calls lost the attributes that are not content"

@@ -6,7 +6,7 @@ is and what it serves.
 
 | File | What it is | Serves |
 | --- | --- | --- |
-| `launchkit/observability.py` | **What the lead walks through.** `setup()` starts Netra once: the AGNO, OPENAI and THREADING instruments, content by environment. `turn()` opens one span per turn and puts the conversation, user and brand on it from the signed-in request, and the prompt and agent versions. `Stamp` copies those onto every span, the model calls' included. `Redact` cleans each span as it ends, just before Netra sends it: outside development it hides prompts, replies and tool inputs, and masks anything shaped like a key. The turn's span carries the request and the reply (redacted outside development); `record_turn` adds `research.searches` and the guard's mark. | step 1, all |
+| `launchkit/observability.py` | **What the lead walks through.** `setup()` starts Netra once: the AGNO, OPENAI and THREADING instruments, content by environment. `turn()` opens one span per turn and puts the conversation, user and brand on it from the signed-in request, and the prompt and agent versions. `Stamp` copies those onto every span, the model calls' included. `Redact` cleans each span as it ends, just before Netra sends it: outside development it hides the request, the prompts and the model's replies, keeps the tools' inputs and results, and masks anything shaped like a key everywhere. The turn's span carries the request and the reply (redacted outside development); `record_turn` adds `research.searches` and the guard's mark. | step 1, all |
 | `launchkit/agents/main_agent.py` | `run_main` opens the turn's trace around the turn. `build_catalogue` makes one loop guard per turn and puts it on every `search_web` call, the main agent's own included. | all |
 | `launchkit/orchestration/research_team.py` | The research agent: its own `research` span inside the turn's trace, one search per model message (`parallel_tool_calls=False`), and the instruction "try at least five different searches before you report that there is nothing". | steps 2 to 5 |
 | `launchkit/tools/search_web.py` | The search tool. In this session it reads the saved pages, and each search waits `LAUNCHKIT_SEARCH_DELAY` seconds, as long as a real one. An empty search answers "No pages found for … Try different words." | steps 2 to 4 |
@@ -23,13 +23,16 @@ is and what it serves.
 
 ## Why production is redacted, and how
 
-Outside development, prompts, replies and tool inputs are a customer's. Netra's SDK (1.3.0) has two switches for this,
+Outside development, what the customer typed and what the model wrote are a customer's. What went into and came out of
+the tools (a search's query, "No pages found") stays: it is what you debug from, and a production trace with nothing but
+names and timings is too thin to follow. Netra's SDK (1.3.0) has two switches for redaction,
 and neither is enough: `trace_content=False` still records the prompts, and `enable_scrubbing` treats anything named
 "token" as a secret, so the token counts go blank and so does cost.
 
 `Redact` is a span processor of our own. It cleans each span **as the span ends**, as the last step before Netra's
-exporter: it hides the content attributes by name, masks anything shaped like a key wherever it appears, and leaves
-counts and timings alone. The first version cleaned attributes as they were set, from the moment a span started. It
+exporter: it hides the content attributes by name on every span that is not a tool's, masks anything shaped like a key
+everywhere, tool spans included, and leaves counts and timings alone. A trade-off to name: `run_tool`'s result for
+`research_many` is the research agent's report, written by a model, and it stays. The first version cleaned attributes as they were set, from the moment a span started. It
 passed its own check and leaked in the session project: Netra's processors write the prompts, replies and tool inputs
 their own way, some only when the span ends, so they never went through it. `checks/test_obs.py` now runs a production
 turn through Netra's real pipeline and reads what the exporter would send, with a fake key, `sk-test…`, planted in it.

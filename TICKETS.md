@@ -75,8 +75,9 @@ something is wrong?
 different words." Its instructions say to try at least five different searches before it gives up, and it does. The
 final answer is polite and honest: there is nothing out there. Nothing on the trace is red.
 
-Production traces carry no prompts or replies: outside development they are redacted. The tool's name, its timing and
-the count are all you need.
+Production traces hide what the customer typed and what the model wrote: the request, the prompts, the replies show as
+"[not kept outside development]". The tools' inputs and results stay, so you can still see each search and its "No pages
+found". That is a production policy, and it is enough to debug from.
 
 **Ask your agent.** "Why is Harbor slow since the v4 release? Compare Harbor's production traces on agent_version v3
 and v4." Then: "Every Harbor search_web call on v4 returns 'No pages found' and Ember's and Alder's don't. What in this repo
