@@ -18,7 +18,8 @@ session ids below are the same everywhere. In Netra: Traces, set the time range 
 | `seeded-2`, `seeded-1`, `seeded-3` | part 4's tickets 1, 2 and 3, in that order (`seeded-failures.md`) | development | part 4 |
 
 **Time range.** The replay ends at the moment it is sent, 30 to 60 minutes before the session, and holds about 30
-minutes of traffic. Set Traces to the last 6 hours; for `demo-maya`'s third message, a day earlier, the last 7 days.
+minutes of traffic. Set Traces to the last 6 hours. For `demo-maya` in the Sessions view, the last 2 days: its third
+message is a day before the other two.
 
 ## The story in one paragraph
 
@@ -31,52 +32,59 @@ agent's instruction, unchanged and sensible, says to try at least five different
 every Harbor competitor question now makes five searches, takes longer, and ends with an honest "there is no public
 information". Nothing is red. The guard stops the loop after two and says so; the real fix is reverting the line.
 
-## Before the day
+## Before the day: the topic lead's checklist
 
-1. **Netra projects.** One project per group, eleven in all, on one Netra host. Each group's members get that project's
-   `NETRA_API_KEY`; the endpoint is the same for everyone (`NETRA_OTLP_ENDPOINT`). Never in the repo. Only the topic
-   lead has dashboard access; members see traces through the Netra MCP server, which takes the same key.
-2. **The keys files**, git-ignored, one per day, one line per group:
+Each topic lead prepares their own group's project. Nothing is run centrally; nothing needs a keys file.
 
-   ```
-   # name,api_key
-   group-01,<that project's key>
-   ```
+**Once, after the handover:**
 
-   `data/netra-projects-tuesday.csv` and `data/netra-projects-wednesday.csv`.
-3. **The recordings**, made once on the real model (VPN on, `.env` pointing at any one project). They are in `data/`
-   already; record again only if the code changes:
-
-   ```
-   uv run python scripts/traffic.py --minutes 30 --release-at 0.5 --record data/traffic-spans.jsonl   # about $0.40–0.80
-   uv run python scripts/demo_traces.py                                                               # about $0.03
-   uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl               # scripted, free
-   ```
-
-4. **The dashboard, in every project** (no model calls; safe to run again):
+1. **This branch** (`session-06-observability-solutions`): it has the scripts, this guide, the deck (`slides.html`) and
+   the recordings (`recordings/`, next to this guide).
+2. **`.env`:** your group's `NETRA_API_KEY` and the session's `NETRA_OTLP_ENDPOINT`, `LAUNCHKIT_PARTICIPANT` = your
+   name, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`. **Your own group's key**: every script below sends to
+   whichever project that key opens, and prints the key's last four characters so you can check.
+3. **The Netra MCP server** in Claude Code or Cursor, with the same key (README, Session 6). Then
+   `uv run python -m launchkit.check_setup --netra`: the key, the endpoint, a span reaching the project, the MCP server.
+4. **The dashboard** (no model calls; safe to run again):
 
    ```
-   uv run python scripts/dashboards.py --projects data/netra-projects-tuesday.csv
-   uv run python scripts/dashboards.py --projects data/netra-projects-wednesday.csv
+   uv run python scripts/dashboards.py
    ```
 
    It makes "Harbor since the release (Session 6)" with six widgets and their groupings. Netra's MCP server drops a
-   widget's data filters, so **each topic lead adds the filters in the UI** (below, "The lead's filters"). Without
-   them the widgets count every brand and the members' own development runs.
-5. **Each lead checks their role** can open Alerts and the create-rule form in their project (part 5 shows it, nothing
-   saved). Not checked yet for a lead-level account.
-6. **Dry run on one project:** `uv run python -m launchkit.check_setup --netra`, and the MCP question from
-   `docs/obs-1.md` in Claude Code and in Cursor.
-7. **On the morning, 30 to 60 minutes before the session, into that day's projects** (no model calls, about a minute):
+   widget's data filters, so **you add the filters in the UI** (below, "The lead's filters"). Without them the widgets
+   count every brand and the members' own development runs.
+5. **The alert form:** Alerts → create a rule. Check your role can open it (part 5 shows it, nothing saved). Close
+   without saving.
+6. **Practise:** run the replay below, then walk the session with this guide. Replay as often as you like while
+   practising, except in the 2 days before a session (see "Old copies").
 
-   ```
-   uv run python scripts/replay.py data/traffic-spans.jsonl --projects data/netra-projects-tuesday.csv
-   uv run python scripts/replay.py data/demo-spans.jsonl    --projects data/netra-projects-tuesday.csv
-   uv run python scripts/replay.py data/seeded-spans.jsonl  --projects data/netra-projects-tuesday.csv
-   ```
+**30 to 60 minutes before each session** (the mock and the real one), one command, no model calls, about a minute:
 
-   A key that fails is listed as FAILED; the others still go. Replaying again adds a second copy (new trace ids, the
-   same session ids), so replay once per morning. Then open one project and find `8fa146f2` and `demo-live`.
+```
+uv run python scripts/replay.py --session
+```
+
+It sends the three recordings to your project as if LaunchKit had just made them: half an hour of Harbor, Ember and
+Alder with the v4 release halfway, the demo traces (`demo-live`, `demo-prod`, `demo-maya`) and part 4's three tickets.
+New trace ids, the same session ids, times moved to end now. Then open Traces, last 6 hours, and find `8fa146f2` and
+`demo-live`. Optional: ask your coding agent "list the five most recent traces in production", to check the MCP sees
+them too.
+
+**Old copies.** A replay adds; it never removes. Earlier copies slide back in time: the 6-hour views never see them.
+The Sessions view looks back 2 days, so a replay made in the 2 days before a session shows `demo-maya` twice (six
+traces, not three). Replay once, on the morning, and nothing on the two days before.
+
+**The recordings**, for reference: made once on the real model and kept in `recordings/`. Record again only if the code
+changes (the lead does not need to):
+
+```
+uv run python scripts/traffic.py --minutes 30 --release-at 0.5 --record data/traffic-spans.jsonl   # about $0.40–0.80
+uv run python scripts/demo_traces.py                                                               # about $0.03
+uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl               # scripted, free
+```
+
+Then copy the three files from `data/` into `docs/session-6/recordings/`.
 
 ### The lead's filters
 
@@ -142,7 +150,7 @@ The `POST /run` row also says 200, at once: it only starts the turn. Leave the q
 Trace totals: about 12,400 tokens, $0.004. The span names are LaunchKit's (find_tool, run_skill, research, search_web),
 not the drawing's: say so.
 
-**P2c, live: sessions.** Netra → Traces → Sessions → last 7 days → `demo-maya`: one session, three traces, the third a
+**P2c, live: sessions.** Netra → Traces → Sessions → last 2 days → `demo-maya`: one session, three traces, the third a
 day before the other two (the replay moves it). Then back to Traces: filter by brand (tenant) = harbor, then by user =
 maya.
 
@@ -230,7 +238,7 @@ No alert is set up or shown in the hands-on; the room discusses. The questions a
 
 ## Part 4 · Three tickets (15 minutes)
 
-Three broken traces, already in every group's project (the morning's `seeded-spans.jsonl` replay). On the lead's
+Three broken traces, already in the group's project (`replay.py --session` puts them there). On the lead's
 screen, about 3 minutes each: describe the symptom only, let the room find the span that gives it away, then confirm.
 Answers: `seeded-failures.md`. **The session ids are the script's numbers, not the ticket numbers.**
 
@@ -344,7 +352,7 @@ turn about 37 s, then about 50 (1.35 times). A turn costs about $0.003 to $0.010
 | What happens | What to do |
 | --- | --- |
 | The dashboards show no jump | Check the filters (Environment = production first) and the time range: the replay is 30 minutes, ending when it was sent. Fall back on `0570f376` next to a Harbor v3 trace. |
-| A session id finds nothing | Widen the time range. Then check the morning's replay printed "sent" for this project. |
+| A session id finds nothing | Widen the time range. Then check `replay.py --session` printed "sent", and that the key it names (last four characters) is your group's. |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's turn does not research at all | Their request is not word for word. The short "What is Owala doing…?" alone skipped research a third of the time in testing. |
 | The proxy is slow or down | Part 1: `demo-live`. Hands-on: skip step 3 and compare against `demo-live`; the guard's check runs offline: `uv run launchkit check obs`. |

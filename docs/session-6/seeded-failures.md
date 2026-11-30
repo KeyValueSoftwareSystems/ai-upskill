@@ -1,12 +1,9 @@
 # Session 6 · Part 4, three tickets: the seeded failures (answers)
 
-Three broken traces, replayed into every group's project each morning with the traffic (facilitator guide, "Before
-the day"). Recorded once, free, with scripted models that make the same mistake every time, so every group finds the
-same traces:
-
-```
-uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl
-```
+Three broken traces, put into the group's project with the traffic by the lead's `replay.py --session` before the
+session (facilitator guide, "Before the day"). Recorded once, free, with scripted models that make the same mistake
+every time, so every group finds the same traces (`recordings/seeded-spans.jsonl`, made with
+`uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl`).
 
 The deck's order is not the script's: the script keeps its own numbers, so the session ids are not the ticket numbers.
 
