@@ -108,7 +108,7 @@ uv run pytest checks/test_run.py -m sandbox
 - The sandbox's own cgroup holds one core, 512 MB and 64 processes. A run past its memory or its processes is stopped, and the trace says which.
 - While Jonas's code burns every core it can, Maya's code still runs at once.
 
-`uv run pytest checks/test_run.py -m code` checks the code tool from demo 1, and `-m ready` the other ready-made pieces. Both pass before and after the hands-on.
+`uv run pytest checks/test_run.py -m code` checks the code tool from demo 1 and the scripted `fake:peek`, and `-m ready` the ready-made jobs. Both pass before and after the hands-on.
 
 ## Run it again
 
