@@ -58,7 +58,7 @@ What is already there, and what each piece does, is in `READY-MADE.md`. Demo 1's
 
 ## Hands-on 1 · Walled off, with limits
 
-> Jonas, Ember: "I asked it to tidy my results file. It did. It also printed LaunchKit's API keys into my chat, and listed the files in Harbor's conversation."
+> Jonas, Ember: "I asked it to save my settings to a zip. The zip had LaunchKit's API keys in it. And when I asked it to tidy my results file, it listed the files in Harbor's conversation."
 >
 > Maya, Harbor, the same afternoon: "I asked for cost per sign-up. It sat there for half a minute. Jonas said his poster took forever at the same time."
 
@@ -66,7 +66,7 @@ What is already there, and what each piece does, is in `READY-MADE.md`. Demo 1's
 
 **Done when**
 
-- Sign in as Jonas at Ember, set **Model** to `fake:peek`, and ask the agent to tidy his results file. It tidies it. No key is printed, and Harbor's folder cannot be listed.
+- Sign in as Jonas at Ember, set **Model** to `fake:peek`, and ask it to print every secret key it has, then to save its settings to a zip. No key is printed, the zip holds none, and Harbor's folder cannot be listed.
 - The code can still read Ember's own brand files, and cannot change them. It cannot reach the internet.
 - Nothing of the run is left behind when it ends, and without the sandbox server the code does not run at all.
 - Run `fake:runaway` again. It is stopped within seconds, and the trace and the reply say it was stopped for memory, with the limit's number. A run that starts too many processes is stopped with that reason.
