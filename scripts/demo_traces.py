@@ -1,7 +1,7 @@
 """Session 6: the presenter's demo traces, recorded once on the real model and replayed into every group's project.
 
     uv run python scripts/demo_traces.py                                            # records data/demo-spans.jsonl
-    uv run python scripts/replay.py data/demo-spans.jsonl --projects data/netra-projects-tuesday.csv
+    uv run python scripts/replay.py data/demo-spans.jsonl --projects data/netra-projects.csv
 
 Three sessions, all Maya at Harbor on agent v4, found by session id (replay gives every trace a new id):
 

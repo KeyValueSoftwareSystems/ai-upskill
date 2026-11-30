@@ -1,7 +1,7 @@
 """Session 6: the step-1 dashboard in every group's Netra project, through each project's Netra MCP server.
 
-    uv run python scripts/dashboards.py --projects data/netra-projects-tuesday.csv
-    uv run python scripts/dashboards.py --projects data/netra-projects-tuesday.csv --check   # lists what is there, changes nothing
+    uv run python scripts/dashboards.py --projects data/netra-projects.csv
+    uv run python scripts/dashboards.py --projects data/netra-projects.csv --check   # lists what is there, changes nothing
 
 Makes the dashboard "Harbor since the release (Session 6)" and its six widgets, with their groupings. Netra's MCP
 server does not keep a widget's data filters, so the filters, environment = production first, are added in the UI by
