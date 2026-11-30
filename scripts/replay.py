@@ -1,18 +1,21 @@
-"""Session 6: send recorded production traffic to one Netra project, or to every group's. No model calls, no proxy cost.
+"""Session 6: send recorded traces to a Netra project, as if LaunchKit had just made them. No model calls, no proxy cost.
 
-    uv run python scripts/traffic.py --minutes 30 --record data/traffic-spans.jsonl    # once, on the real model
-    uv run python scripts/replay.py data/traffic-spans.jsonl                            # into the project in .env
-    uv run python scripts/replay.py data/traffic-spans.jsonl --projects data/netra-projects.csv
-    uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl   # free: scripted models
-    uv run python scripts/replay.py data/seeded-spans.jsonl --projects data/netra-projects.csv
+    uv run python scripts/replay.py --session                     # before a session: all three recordings, into the project in .env
+    uv run python scripts/replay.py data/traffic-spans.jsonl      # one recording
+    uv run python scripts/replay.py --session --projects data/netra-projects.csv   # into several projects at once
+
+--session sends the three recordings on the -solutions branch (docs/session-6/recordings/): half an hour of production
+traffic with the v4 release halfway (traffic.py --record), the presenter's demo traces (demo_traces.py) and part 4's
+three tickets (seeded_failures.py --record). The topic lead runs it 30 to 60 minutes before each session.
 
 The recording holds every span exactly as Netra received it, already redacted. A replay gives every trace and span new
 ids, so the same recording can go to the same project twice, and moves the times so the recording ends now (or
 --ends-ago minutes ago), keeping every gap and duration. Each group's project then has the same hour of Harbor, Ember
 and Alder, with the release halfway through.
 
---projects is a CSV with one line per group, `name,api_key`, kept out of git under data/. Every project is on the
-endpoint in .env (NETRA_OTLP_ENDPOINT). Never commit the keys.
+Without --projects it sends to the project whose NETRA_API_KEY is in .env. --projects is a CSV with one line per
+group, `name,api_key`, kept out of git under data/. Every project is on the endpoint in .env (NETRA_OTLP_ENDPOINT).
+Never commit the keys.
 """
 
 import argparse
@@ -36,6 +39,7 @@ from opentelemetry.trace import SpanContext, SpanKind, Status, StatusCode, Trace
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 BATCH = 200
+SESSION = [ROOT / "docs/session-6/recordings" / name for name in ("traffic-spans.jsonl", "demo-spans.jsonl", "seeded-spans.jsonl")]
 
 
 def as_record(span: ReadableSpan) -> dict:
@@ -117,30 +121,42 @@ def send(spans: list[ReadableSpan], endpoint: str, key: str) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Session 6: replay recorded production traffic into Netra projects.")
-    parser.add_argument("recording", type=Path)
+    parser.add_argument("recording", type=Path, nargs="*", help="recordings to send (or --session)")
+    parser.add_argument("--session", action="store_true", help="the three recordings a session needs, from docs/session-6/recordings/")
     parser.add_argument("--projects", type=Path, help="CSV of name,api_key: one line per group's project")
     parser.add_argument("--ends-ago", type=float, default=0, help="minutes before now that the replayed traffic ends (default 0)")
     args = parser.parse_args()
 
-    records = [json.loads(line) for line in args.recording.read_text().splitlines() if line.strip()]
+    paths = SESSION if args.session else args.recording
+    missing = [p for p in paths if not p.exists()]
+    if not paths or missing:
+        print(f"Nothing to send: {', '.join(map(str, missing)) or 'name a recording, or --session'}."
+              + (" The session's recordings are on the session-06-observability-solutions branch." if args.session else ""))
+        return 1
     endpoint = os.environ.get("NETRA_OTLP_ENDPOINT", "")
-    if not records or not endpoint:
-        print("Nothing to send: the recording is empty, or NETRA_OTLP_ENDPOINT is not in .env.")
+    if not endpoint:
+        print("NETRA_OTLP_ENDPOINT is not in .env.")
         return 1
     if args.projects:
         with args.projects.open() as f:
             projects = [(row[0].strip(), row[1].strip()) for row in csv.reader(f) if len(row) >= 2 and not row[0].startswith("#")]
     else:
-        projects = [("the project in .env", os.environ.get("NETRA_API_KEY", ""))]
+        key = os.environ.get("NETRA_API_KEY", "")
+        projects = [(f"the project in .env (key ending {key[-4:]})" if len(key) > 8 else "the project in .env", key)]
 
-    traces = len({r["trace_id"] for r in records})
-    minutes = (max(r["end"] for r in records) - min(r["start"] for r in records)) / 60e9
-    print(f"{len(records)} spans, {traces} traces, {minutes:.0f} minutes of traffic, ending {args.ends_ago:g} minutes ago")
     failed = 0
-    for name, key in projects:
-        ok = bool(key) and send(as_spans(records, time.time_ns() - int(args.ends_ago * 60e9)), endpoint, key)
-        failed += not ok
-        print(f"  {name}: {'sent' if ok else 'FAILED (check the key, and that the project is on ' + endpoint + ')'}")
+    for path in paths:
+        records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        if not records:
+            print(f"{path.name}: empty, skipped")
+            continue
+        traces = len({r["trace_id"] for r in records})
+        minutes = (max(r["end"] for r in records) - min(r["start"] for r in records)) / 60e9
+        print(f"{path.name}: {len(records)} spans, {traces} traces, {minutes:.0f} minutes, ending {args.ends_ago:g} minutes ago")
+        for name, key in projects:
+            ok = bool(key) and send(as_spans(records, time.time_ns() - int(args.ends_ago * 60e9)), endpoint, key)
+            failed += not ok
+            print(f"  {name}: {'sent' if ok else 'FAILED (check the key, and that the project is on ' + endpoint + ')'}")
     return 1 if failed else 0
 
 

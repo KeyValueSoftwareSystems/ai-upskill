@@ -1,14 +1,16 @@
-"""Session 6: the step-1 dashboard in every group's Netra project, through each project's Netra MCP server.
+"""Session 6: the step-1 dashboard in a group's Netra project, through the project's Netra MCP server.
 
-    uv run python scripts/dashboards.py --projects data/netra-projects.csv
-    uv run python scripts/dashboards.py --projects data/netra-projects.csv --check   # lists what is there, changes nothing
+    uv run python scripts/dashboards.py            # into the project whose key is in .env: the topic lead, once
+    uv run python scripts/dashboards.py --check    # says whether it is there, changes nothing
+    uv run python scripts/dashboards.py --projects data/netra-projects.csv   # several projects at once
 
 Makes the dashboard "Harbor since the release (Session 6)" and its six widgets, with their groupings. Netra's MCP
 server does not keep a widget's data filters, so the filters, environment = production first, are added in the UI by
 the topic lead: each widget's description lists them, and so does the facilitator guide. A project that already has
 the dashboard is left alone, so running this again is safe.
 
---projects is the same git-ignored `name,api_key` CSV replay.py reads. The MCP address is on the endpoint's host.
+--projects is the same git-ignored `name,api_key` CSV replay.py reads; without it, the key in .env. The MCP address is
+on the endpoint's host.
 """
 
 import argparse
@@ -89,7 +91,7 @@ def check(mcp: Mcp) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Session 6: the step-1 dashboard in every group's Netra project.")
-    parser.add_argument("--projects", type=Path, required=True, help="CSV of name,api_key: one line per group's project")
+    parser.add_argument("--projects", type=Path, help="CSV of name,api_key: one line per group's project (default: the key in .env)")
     parser.add_argument("--check", action="store_true", help="only say whether each project has the dashboard")
     parser.add_argument("--suffix", default="", help=argparse.SUPPRESS)  # a trial run next to the real dashboard
     args = parser.parse_args()
@@ -98,8 +100,15 @@ def main() -> int:
         print("NETRA_OTLP_ENDPOINT is not in .env.")
         return 1
     url = f"https://{urlsplit(endpoint).netloc}/mcp"
-    with args.projects.open() as f:
-        projects = [(row[0].strip(), row[1].strip()) for row in csv.reader(f) if len(row) >= 2 and not row[0].startswith("#")]
+    if args.projects:
+        with args.projects.open() as f:
+            projects = [(row[0].strip(), row[1].strip()) for row in csv.reader(f) if len(row) >= 2 and not row[0].startswith("#")]
+    else:
+        key = os.environ.get("NETRA_API_KEY", "")
+        if not key:
+            print("NETRA_API_KEY is not in .env.")
+            return 1
+        projects = [(f"the project in .env (key ending {key[-4:]})", key)]
     failed = 0
     for name, key in projects:
         try:
