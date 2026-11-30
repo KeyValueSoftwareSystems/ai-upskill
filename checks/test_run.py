@@ -257,6 +257,15 @@ def test_what_the_code_printed_is_cut_to_size_and_says_so(code_tool, harbor, tra
 
 
 @pytest.mark.code
+def test_a_run_that_prints_nothing_says_so(code_tool, harbor, trace):
+    """1 · when the code ran and printed nothing, the agent is told to print the figures, so it can fix its code."""
+    result = run_code(harbor, trace)("total = 2 + 2")
+
+    assert "printed nothing" in result.lower() and "print" in result.lower(), f"nothing tells the agent its code printed nothing:\n{result[:300]}"
+    assert "printed nothing" not in run_code(harbor, trace)('print("4")').lower()
+
+
+@pytest.mark.code
 def test_a_run_past_its_time_is_stopped_and_reported(code_tool, harbor, trace):
     """2 · a run past its time limit is stopped, the agent is told why, and nothing it started keeps running."""
     code = """import subprocess, sys

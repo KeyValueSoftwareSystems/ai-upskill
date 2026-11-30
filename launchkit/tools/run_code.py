@@ -30,7 +30,8 @@ NOTE = (
     "pick me to work out figures, totals, averages, rankings or a table from a file in this conversation, such as "
     "uploads/breeze-week/signups.csv, by writing Python that reads the file and prints the answer; also to make files with "
     "code, such as a chart or every size of a picture. The code runs in this conversation's folder. Python's standard "
-    "library, numpy and Pillow are there. label names what the run makes, such as cost-per-signup"
+    "library, numpy and Pillow are there; pandas and matplotlib are not, so read a csv file with the csv module, and "
+    "look at a file's first lines before you parse it. label names what the run makes, such as cost-per-signup"
 )
 
 
@@ -74,6 +75,9 @@ def make_run_code(workspace, trace, message: str = "", limits: RunLimits | None 
         trace.code_run(code, ran.exit_code, ran.stopped, ran.seconds, len(shown), files, label)
         head = f"Stopped: {reasons.get(ran.stopped, ran.stopped)}." if ran.stopped else f"Exit code {ran.exit_code}, after {ran.seconds:.1f} s."
         tail = "Files written: " + ", ".join(files) if files else "No files written."
+        if not ran.stopped and ran.exit_code == 0 and not shown.strip():
+            # A bare "exit code 0" tells the agent nothing: say what is missing, so it can fix its code.
+            shown = "The code printed nothing. Print the figures the answer needs, and run it again."
         return f"{head}\n{shown.rstrip()}\n{tail}"
 
     return Entry("run_code", NOTE, "read", run_code)
