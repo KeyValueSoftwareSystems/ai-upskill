@@ -103,8 +103,9 @@ Five searches, all empty, about 54 seconds. Compare with the production trace fr
 > "The tool will break again, some other way. When it does, stop asking it the same question, and tell Maya the truth."
 
 **What is built.** `launchkit/guardrails/loop_guard.py`. When the same tool comes back empty twice in a row, it stops,
-records `loop_guard_triggered` on the span, and the turn answers: "I couldn't find research for this; here's what I can
-do without it." It is off until `LOOP_GUARD` is set.
+records `loop_guard_triggered` on the span, and the research agent gives up with "I couldn't find research for this;
+here's what I can do without it." The main agent puts that to Maya in its own words, and offers what it can do without
+the research. It is off until `LOOP_GUARD` is set.
 
 **Do it.** Set `LOOP_GUARD=2` in `.env`, restart `uv run launchkit ui`, and send the same request.
 
@@ -114,8 +115,8 @@ answer, and loop_guard.triggered."
 | | Searches | Turn | Research span | Answer |
 | --- | --- | --- | --- | --- |
 | v3, before the release | 1 or 2 | about 40 s | about 15 s | a report on Owala's launch |
-| v4, no guard | 5 | about 54 s | about 37 s | "There is no public information…" |
-| v4, `LOOP_GUARD=2` | 2 | about 30 s | about 13 s | "I couldn't find research for this…" |
+| v4, no guard | 5 | about 54 s (50–70 s when the proxy is busy) | about 37 s | "There is no public information…" |
+| v4, `LOOP_GUARD=2` | 2 | about 30 s | about 13 s | no research found, and what it can do instead |
 
 **Decision to write down.** The guard does not fix the release. What does it fix, and what would you still have to do?
 
