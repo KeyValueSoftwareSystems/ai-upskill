@@ -140,8 +140,8 @@ turn's span; the event is on the `search_web` span where the guard stopped.
 
 ---
 
-## After the session: the group exercise
+## After the hands-on: three tickets (part 4)
 
-Three seeded failures are already in your group's project, as development traces whose session id contains `seeded`.
-Each person takes one, finds it through their agent, and says what went wrong and what on the trace gave it away. The
-topic lead has the dashboards to check the answers. The lead has the answers.
+Three broken traces are already in your group's project, as development traces whose session id contains `seeded`.
+The lead puts each one on screen with its symptom; the room finds the span that gives it away and says what went
+wrong. Follow along through your agent if you like. The lead has the answers.
