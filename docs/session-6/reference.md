@@ -1040,8 +1040,13 @@ does no per-brand view count it?"
 
 #### What it is
 
-Each group has its own Netra project. Members need the project's key and the endpoint in `.env`, and their coding agent
-connected to the project's MCP server, before the day.
+Each group has its own Netra project, on Netra's demo host. One API key per group: the topic lead creates it (page 16)
+and sends it to each member privately. The endpoint and MCP address are the same for every group:
+
+- endpoint (`NETRA_OTLP_ENDPOINT`): `https://api.demo.getnetra.ai/telemetry`
+- MCP server: `https://api.demo.getnetra.ai/mcp`, with the key in an `x-api-key` header
+
+Members need the key and the endpoint in `.env`, and their coding agent connected to the MCP server, before the day.
 
 #### Set up (members and leads)
 
@@ -1052,7 +1057,7 @@ the VPN as in earlier sessions. No Docker and no `launchkit setup` for this sess
 
 ```
 NETRA_API_KEY=<the group's key>
-NETRA_OTLP_ENDPOINT=https://<netra host>/telemetry
+NETRA_OTLP_ENDPOINT=https://api.demo.getnetra.ai/telemetry
 NETRA_ENV=development
 LAUNCHKIT_PARTICIPANT=<first name, lowercase>
 LAUNCHKIT_SEARCH=saved
@@ -1062,14 +1067,14 @@ LAUNCHKIT_SEARCH_DELAY=5
 `AGENT_VERSION` unset (v4). `LOOP_GUARD` unset or 0 until step 4; **a lead presenting from `-solutions` must set
 `LOOP_GUARD=0`** for the live opening, since that branch defaults to 2.
 
-**3. The MCP server.** Its address is the endpoint's host with `/mcp`: `https://<netra host>/mcp`
+**3. The MCP server.** Its address is the endpoint's host with `/mcp`: `https://api.demo.getnetra.ai/mcp`
 (`netra_mcp_url`, `launchkit/check_setup.py:288`). It authenticates with an `x-api-key` header carrying the same
 project key.
 
 *Claude Code*, once:
 
 ```
-claude mcp add netra --transport http https://<netra host>/mcp --header "x-api-key: <key>"
+claude mcp add netra --transport http https://api.demo.getnetra.ai/mcp --header "x-api-key: <key>"
 claude mcp list          # netra: connected
 ```
 
@@ -1080,7 +1085,7 @@ claude mcp list          # netra: connected
 {
   "mcpServers": {
     "netra": {
-      "url": "https://<netra host>/mcp",
+      "url": "https://api.demo.getnetra.ai/mcp",
       "headers": { "x-api-key": "<key>" }
     }
   }
@@ -1149,8 +1154,14 @@ Each lead prepares their own group's project from `session-06-observability-solu
 
 **Once:**
 
-1. `.env`, the MCP server and `check_setup --netra`, as on page 15.
-2. `uv run python scripts/dashboards.py` makes "Harbor since the release (Session 6)" with six widgets and their
+1. **Create the group's API key.** In Netra, open your group's project (if another project shows, click the project
+   name at the top of the left navigation and pick yours). Settings → Project → API keys → **Create Secret Key**, name
+   it after the group, and **copy it at once: Netra shows it only once.** Keep it private. Send it, with the endpoint
+   `https://api.demo.getnetra.ai/telemetry`, the branch `session-06-observability-prd` and the pre-read, to each member
+   by direct message. If you can't see Create Secret Key, your project role may not allow it: ask the session owner.
+   If a key leaks, delete it in the same list, create a new one and send it again.
+2. `.env` with the key, the MCP server and `check_setup --netra`, as on page 15.
+3. `uv run python scripts/dashboards.py` makes "Harbor since the release (Session 6)" with six widgets and their
    groupings. Netra's MCP server drops widget filters, so add them in the UI: Dashboards → the dashboard → each widget
    → edit → filters → save. **Environment = production on every widget**, then the filters below.
 
@@ -1165,7 +1176,7 @@ Each lead prepares their own group's project from `session-06-observability-solu
 
 Saving a widget in the UI can drop its grouping: if a bar chart shows one bar, set Group by again and save.
 
-3. Alerts → create a rule: check your role can open the form; close without saving.
+4. Alerts → create a rule: check your role can open the form; close without saving.
 
 **30 to 60 minutes before each session:**
 
@@ -1344,7 +1355,7 @@ On `session-06-observability-solutions`, in `docs/session-6/`: `slides.html` (th
 | Instrumentation | Code that records spans for a library without changes to your code (Agno, OpenAI, threading). |
 | Leaf span | A span with no children; for cost, the lowest model span (`openai.chat`). |
 | Loop guard | LaunchKit's stop after `LOOP_GUARD` empty answers in a row from the same tool. |
-| MCP server (Netra) | The service a coding agent uses to query Netra: `https://<netra host>/mcp`, header `x-api-key`. |
+| MCP server (Netra) | The service a coding agent uses to query Netra: `https://api.demo.getnetra.ai/mcp`, header `x-api-key`. |
 | OTLP | The OpenTelemetry protocol for sending telemetry; Netra's endpoint ends in `/telemetry`. |
 | Redaction | Replacing content before export; LaunchKit writes `[not kept outside development]`. |
 | Replay | Sending recorded spans to a project with new ids and current times (`scripts/replay.py`). |

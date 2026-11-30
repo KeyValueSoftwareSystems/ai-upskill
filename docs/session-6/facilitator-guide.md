@@ -40,12 +40,17 @@ Each topic lead prepares their own group's project. Nothing is run centrally; no
 
 1. **This branch** (`session-06-observability-solutions`): it has the scripts, this guide, the deck (`slides.html`) and
    the recordings (`recordings/`, next to this guide).
-2. **`.env`:** your group's `NETRA_API_KEY` and the session's `NETRA_OTLP_ENDPOINT`, `LAUNCHKIT_PARTICIPANT` = your
-   name, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`. **Your own group's key**: every script below sends to
+2. **The group's API key.** In Netra, open your group's project → Settings → Project → API keys → **Create Secret
+   Key**, named after the group. Copy it at once: Netra shows it only once. Send it to each member by direct message,
+   with the endpoint `https://api.demo.getnetra.ai/telemetry`, the branch `session-06-observability-prd` and the
+   pre-read. One key per group; if it leaks, delete it, create a new one and send it again.
+3. **`.env`:** the key as `NETRA_API_KEY`, `NETRA_OTLP_ENDPOINT=https://api.demo.getnetra.ai/telemetry`,
+   `LAUNCHKIT_PARTICIPANT` = your name, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`. **Your own group's key**: every script below sends to
    whichever project that key opens, and prints the key's last four characters so you can check.
-3. **The Netra MCP server** in Claude Code or Cursor, with the same key (README, Session 6). Then
+4. **The Netra MCP server** (`https://api.demo.getnetra.ai/mcp`) in Claude Code or Cursor, with the same key (README,
+   Session 6). Then
    `uv run python -m launchkit.check_setup --netra`: the key, the endpoint, a span reaching the project, the MCP server.
-4. **The dashboard** (no model calls; safe to run again):
+5. **The dashboard** (no model calls; safe to run again):
 
    ```
    uv run python scripts/dashboards.py
@@ -54,9 +59,9 @@ Each topic lead prepares their own group's project. Nothing is run centrally; no
    It makes "Harbor since the release (Session 6)" with six widgets and their groupings. Netra's MCP server drops a
    widget's data filters, so **you add the filters in the UI** (below, "The lead's filters"). Without them the widgets
    count every brand and the members' own development runs.
-5. **The alert form:** Alerts → create a rule. Check your role can open it (part 5 shows it, nothing saved). Close
+6. **The alert form:** Alerts → create a rule. Check your role can open it (part 5 shows it, nothing saved). Close
    without saving.
-6. **Practise:** run the replay below, then walk the session with this guide. Replay as often as you like while
+7. **Practise:** run the replay below, then walk the session with this guide. Replay as often as you like while
    practising, except in the 2 days before a session (see "Old copies").
 
 **30 to 60 minutes before each session** (the mock and the real one), one command, no model calls, about a minute:
