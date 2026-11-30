@@ -139,7 +139,7 @@ header button.quiet.on{color:var(--accent);border-color:var(--accent);background
     <div class="messages" id="messages"><div class="msg empty">Loading…</div></div>
     <div class="jobbar" id="jobbar" hidden><span id="jobText"></span><button class="quiet" id="stop" type="button">Stop</button></div>
     <form class="compose" id="form">
-      <label class="attach" title="Attach a picture">📎<input id="attachFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+      <label class="attach" title="Attach a picture or csv files">📎<input id="attachFile" type="file" accept="image/png,image/jpeg,image/webp,.csv,text/csv" multiple hidden></label>
       <span id="attached" class="hint"></span>
       <input id="text" placeholder="Ask the agent, e.g. Love the poster. Now all the sizes, please." autocomplete="off">
       <button id="send">Run</button>
@@ -381,11 +381,14 @@ let ATTACHED = [];
 let LAST = null, AGAIN = null;
 $("attachFile").onchange = async () => {
   await READY;
-  const file = $("attachFile").files[0]; const w = who(); if (!file || !w.workspace_id || !w.user_id) return;
-  const fd = new FormData(); fd.append("workspace_id", w.workspace_id); fd.append("user_id", w.user_id); fd.append("session_id", session); fd.append("picture", file);
-  const res = await fetch("/attach", { method: "POST", body: fd });
-  if (!res.ok) { add("error", `<b>Not attached</b>\n${esc((await res.json()).detail || res.statusText)}`); return; }
-  ATTACHED.push(await res.json()); $("attached").textContent = "attached: " + ATTACHED.map(a => a.name).join(", "); $("attachFile").value = "";
+  const files = [...$("attachFile").files]; const w = who(); if (!files.length || !w.workspace_id || !w.user_id) return;
+  for (const file of files) {  // one picture, or several csv files at once
+    const fd = new FormData(); fd.append("workspace_id", w.workspace_id); fd.append("user_id", w.user_id); fd.append("session_id", session); fd.append("picture", file);
+    const res = await fetch("/attach", { method: "POST", body: fd });
+    if (!res.ok) { add("error", `<b>Not attached</b>\n${esc((await res.json()).detail || res.statusText)}`); continue; }
+    ATTACHED.push(await res.json());
+  }
+  $("attached").textContent = ATTACHED.length ? "attached: " + ATTACHED.map(a => a.name).join(", ") : ""; $("attachFile").value = "";
 };
 // One turn's events, wherever they come from: the page's own run, or a job's log.
 function working(label){

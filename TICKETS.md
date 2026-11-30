@@ -2,7 +2,7 @@
 
 Since Session 4, LaunchKit keeps the agent's work. Every file belongs to a brand and a conversation, the agent can list, read, search and edit its own files, and the chat shows what each message made.
 
-Breeze, Harbor's new bottle, was announced on the fourteenth, and its ads are running. At the end of the first week Maya downloads the results: an export from Google Ads, one from Meta, one from the email tool, and the list of sign-ups from Harbor's own site. A sign-up is a person who left their email on Breeze's page. She uploads the four files into her Breeze conversation.
+Breeze, Harbor's new bottle, was announced on the fourteenth, and its ads are running. At the end of the first week Maya downloads the results: an export from Google Ads, one from Meta, one from the email tool, and the list of sign-ups from Harbor's own site. A sign-up is a person who left their email on Breeze's page. She uploads the four files into her Breeze conversation, with the 📎 button on the chat page.
 
 The agent can read those files. It cannot calculate anything. Every figure it gives back was worked out by the model reading the tables, and a model reading a table is guessing.
 
