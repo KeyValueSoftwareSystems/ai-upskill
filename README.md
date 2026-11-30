@@ -37,11 +37,11 @@ says LaunchKit has been slow since this morning's release; the room finds out wh
 request, and switches on the loop guard. Nothing is built: read `TICKETS.md`, write your decisions in `DECISIONS.md`,
 and see what is already built in `READY-MADE.md`. The card is `docs/obs-1.md`.
 
-Add these to `.env` (your topic lead shares your group's key and the endpoint; never commit them):
+Add these to `.env` (your topic lead sends you your group's key privately; never commit it):
 
 ```
 NETRA_API_KEY=...
-NETRA_OTLP_ENDPOINT=https://<netra host>/telemetry          # the endpoint your topic lead shares
+NETRA_OTLP_ENDPOINT=https://api.demo.getnetra.ai/telemetry   # the same for every group
 NETRA_ENV=development
 LAUNCHKIT_PARTICIPANT=yourname                             # every id you send starts with it
 LAUNCHKIT_SEARCH=saved
@@ -60,13 +60,12 @@ uv run launchkit check obs                       # the guard's check, offline. R
 ### The Netra MCP server
 
 **Needed before the day:** it is how you ask about the traces, from step 2 on. Use your group's key, and the MCP URL on
-the same host as your endpoint: the endpoint with `/telemetry` replaced by `/mcp` (for example
-`https://api.getnetra.ai/mcp`). `check_setup --netra` prints the exact URL.
+the same host as your endpoint: `https://api.demo.getnetra.ai/mcp`. `check_setup --netra` prints the exact URL.
 
 Claude Code, once, in a terminal:
 
 ```
-claude mcp add netra --transport http https://<netra host>/mcp --header "x-api-key: <NETRA_API_KEY>"
+claude mcp add netra --transport http https://api.demo.getnetra.ai/mcp --header "x-api-key: <NETRA_API_KEY>"
 claude mcp list                                  # netra: connected
 ```
 
@@ -77,7 +76,7 @@ check Settings → MCP shows netra with its tools:
 {
   "mcpServers": {
     "netra": {
-      "url": "https://<netra host>/mcp",
+      "url": "https://api.demo.getnetra.ai/mcp",
       "headers": { "x-api-key": "<NETRA_API_KEY>" }
     }
   }
