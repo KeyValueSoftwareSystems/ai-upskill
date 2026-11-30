@@ -315,14 +315,22 @@ def cmd_setup(args):
     return 0
 
 
+def leave_out_the_code_tool():
+    """Session 5, demo 1: the server this process starts gives the agent no run_code.
+
+    With reload the server is a new process, which reads the environment. With --no-reload it runs in this process, where
+    the settings were read before the arguments were, so they are changed here too."""
+    import os
+
+    os.environ["LAUNCHKIT_CODE_TOOL"] = "off"
+    object.__setattr__(settings, "code_tool", False)
+
+
 def cmd_ui(args):
     import uvicorn
 
     if args.no_code_tool:
-        # The server reads this when it starts, and a reload starts it again with the same environment.
-        import os
-
-        os.environ["LAUNCHKIT_CODE_TOOL"] = "off"
+        leave_out_the_code_tool()
         console.print("[yellow]Started without the code tool:[/yellow] the agent has no run_code. Start again without --no-code-tool to give it back.")
     console.print(f"LaunchKit chat page: http://127.0.0.1:{args.port}")
     if args.no_reload:

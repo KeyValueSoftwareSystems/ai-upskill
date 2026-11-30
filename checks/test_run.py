@@ -212,6 +212,21 @@ def test_started_without_the_code_tool_the_agent_has_no_run_code(settings, harbo
 
 
 @pytest.mark.code
+def test_the_no_code_tool_switch_reaches_the_server_with_and_without_reload(monkeypatch):
+    """1 · `launchkit ui --no-code-tool` turns the tool off for the server it starts, in this process or in a reloading one."""
+    from launchkit import cli
+    from launchkit import settings as module
+
+    monkeypatch.setenv("LAUNCHKIT_CODE_TOOL", "on")
+    try:
+        cli.leave_out_the_code_tool()
+        assert module.settings.code_tool is False, "with --no-reload the server runs in this process and reads these settings"
+        assert module.Settings().code_tool is False, "with reload the server is a new process and reads the environment"
+    finally:
+        object.__setattr__(module.settings, "code_tool", True)
+
+
+@pytest.mark.code
 def test_figures_come_from_code_run_on_the_file(code_tool, harbor, trace):
     """1 · a figure comes from code run on the conversation's file, and the code is on the trace."""
     result = run_code(harbor, trace)(COST_PER_SIGNUP, label="cost-per-signup")
