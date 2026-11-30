@@ -1,7 +1,7 @@
 # Session 6 · Facilitator guide
 
 About two hours, in the deck's six parts: the problem (10 minutes), read a trace (20), the hands-on (25), practise
-(15), a week after go-live (25), the quiz and wrap-up (20). Participants write no code. This branch (`-solutions`) is
+(15, three tickets), a week after go-live (25: Monday, Wednesday, Friday), the quiz and wrap-up (20). Participants write no code. This branch (`-solutions`) is
 `-prd` with `LOOP_GUARD=2` switched on and these notes.
 
 **Find every trace by its session id, never its trace id.** Replay gives every trace a new id in every project; the
@@ -9,12 +9,12 @@ session ids below are the same everywhere. In Netra: Traces, set the time range 
 
 | Session id | What it is | Environment | Used in |
 | --- | --- | --- | --- |
-| `demo-live` | Maya's Owala request on v4: five empty searches, about 54 s | development | part 1 (backup), part 2 (the decision span), part 5 |
-| `demo-prod` | the same request, in production | production | part 5 |
+| `demo-live` | Maya's Owala request on v4: five empty searches, 54 s | development | part 1 (backup), part 2 (the decision span), part 5 (Monday) |
+| `demo-prod` | the same request, in production: 49 s | production | part 5 (Monday) |
 | `demo-maya` | Maya: the Owala request, three headlines, a shorter one the next day | development | part 2 (sessions) |
-| `8fa146f2` | Ember (Li), before the release: one search that finds a page, about 30 s, $0.004. Backup: `be77cce7` | production | part 2 |
+| `8fa146f2` | Ember (Li), before the release: one search that finds a page, about 30 s, $0.004. Backup: `be77cce7` | production | part 2, part 5 (Wednesday) |
 | `0570f376` | Harbor (Maya), Owala on v4: five empty searches, about 50 s. Backup: `122e4e01` | production | hands-on step 2, part 4 |
-| `seeded-1`, `seeded-2`, `seeded-3` | the group exercise's three failures (`seeded-failures.md`) | development | part 4 |
+| `seeded-2`, `seeded-1`, `seeded-3` | part 4's tickets 1, 2 and 3, in that order (`seeded-failures.md`) | development | part 4 |
 
 **Time range.** The replay ends at the moment it is sent, 30 to 60 minutes before the session, and holds about 30
 minutes of traffic. Set Traces to the last 6 hours; for `demo-maya`'s third message, a day earlier, the last 7 days.
@@ -227,32 +227,83 @@ No alert is set up or shown in the hands-on; the room discusses. The questions a
 - **Production only.** Participants' development runs are slow on v4 too. An alert that counts them fires on every
   classroom, test and demo.
 
-## Part 4 · Practise (15 minutes)
+## Part 4 · Three tickets (15 minutes)
 
-**G0–G2:** slides only. For G1 ("the first span that went wrong"), if you want it live: `0570f376` again, the first
-`search_web` span.
+Three broken traces, already in every group's project (the morning's `seeded-spans.jsonl` replay). On the lead's
+screen, about 3 minutes each: describe the symptom only, let the room find the span that gives it away, then confirm.
+Answers: `seeded-failures.md`. **The session ids are the script's numbers, not the ticket numbers.**
 
-**G4, the group exercise: three broken traces** (about 3 minutes each, on the lead's screen). Netra → Traces → last 6
-hours → Environment = development → Session ID = `seeded-1`, then `seeded-2`, then `seeded-3`. For the third, the
-missing step is a trace of its own: filter Name = `save_memory` (no session, user or brand on it). Describe the symptom
-only, let the room find the span, then confirm from `seeded-failures.md`.
+For every ticket: Netra → Traces → last 6 hours → Environment = development → Session ID as below → open the trace.
+
+**Ticket 1 · The quiet error: `seeded-2`.** Before any method slide. Symptom: "Anything new from Breeze's competitors
+this week?" got "Nothing new from Breeze this week", and nothing is red. Open the `run_tool` span: input `search_web`,
+output `"status": "success"` with the result "Search quota exceeded for this month…". Every span green.
+
+**The method slides** come after ticket 1. For "the first span that went wrong", if you want it live: `0570f376`, the
+first `search_web` span.
+
+**Ticket 2 · The wrong tool: `seeded-1`.** Symptom: the Flask Trail 750's warranty came back as two years, "from what
+the web says"; it is five. Open, in order:
+
+1. `find_tool`: input "look up the warranty facts"; the output lists five tools with their descriptions.
+2. `choose a tool`: metadata `tools.offered` (five names, `get_brand_facts` among them), `tools.descriptions` (one line
+   each: `search_web: look up anything: products, warranties, prices, news`, `get_brand_facts: facts`) and
+   `tools.picked = search_web`. The output has the arguments.
+3. `run_tool`: `search_web`, web pages with no Harbor warranty.
+
+Let the room say it: the right tool was offered and described as "facts"; the wrong one named warranties. Then say
+what is scripted: the `choose a tool` span stands in for the model's choice (part 2's `demo-live` span is the real one).
+
+**Ticket 3 · The missing step: `seeded-3`.** Symptom: "Remember: Maya prefers navy", and the memory write is not in
+the trace: one `turn` span, nothing under it. Clear the Session ID filter, filter Name = `save_memory`: a root span in a
+trace of its own, with no session, user or brand.
 
 ## Part 5 · A week after go-live (25 minutes)
 
-**R0, live: the same request in development and in production.** Two browser tabs, side by side: Traces → Session ID =
-`demo-live`, and Session ID = `demo-prod`. Open the `turn` span in each: the request and reply, then "[not kept outside
-development]". Then a `search_web` span in each: the query and "No pages found" in both. Tokens, time and cost: in both.
+Three days of the week, each with something live in the group's project.
 
-**R1: redaction.** `launchkit/observability.py`, `Redact` and `_before_export` (the leak story is in part 2's notes).
+### Monday: the same request in development and in production
 
-**R2: cost.** On `8fa146f2` or `demo-live`: the `openai.chat` span has the tokens and cost; its `gpt-4.1-mini` parent
-shows $0. Summing every span would count it twice.
+Two browser tabs, side by side. In each: Netra → Traces → last 6 hours → Session ID = `demo-live` in one, `demo-prod`
+in the other → open the trace.
 
-**R3, live: the numbers behind today.** In the group's project:
+- The `turn` span: the request and the reply in development; "[not kept outside development]" in production.
+- A `search_web` span in each: the query and "No pages found" in both. Tool inputs and results are kept.
+- The first `openai.chat` span in each: the tools offered (`gen_ai.request.tools`) in both; the choice
+  (`gen_ai.completion.0.content`) only in development.
+- Tokens, time and cost: in both.
+
+Then the redaction slide: `launchkit/observability.py`, `Redact` and `_before_export` (the leak story is in part 2's
+notes).
+
+### Wednesday: what it costs
+
+1. Netra → Traces → last 6 hours → Environment = production → Session ID = `8fa146f2` → open the trace (any trace
+   works; this one is short).
+2. Click the first `gpt-4.1-mini` span under `agno.agent.run.unknown`: its cost reads $0, and its token fields are
+   empty.
+3. Click the `openai.chat` span inside it: about 1,400 prompt tokens, about 20 completion tokens, and a cost of
+   about $0.0006. This is where Netra puts the cost: the lowest span. The parent's $0 is what stops it counting twice.
+4. Back on the trace: the total, about 12,400 tokens and $0.004, is the sum of the `openai.chat` spans.
+5. Netra → Analytics, the same time range: the model usage panel, cost by model. Expected from the recording:
+   gpt-4.1-mini about $0.45, gpt-5-nano about $0.06, about $0.52 in all. Its request count for gpt-4.1-mini (about
+   2,000) is double the real calls: Netra counts the `gpt-4.1-mini` span and its `openai.chat` child as two requests.
+   The cost is not doubled. That is the slide's double-counting point, live.
+6. Cost by brand: Analytics' tenants-by-cost panel if it shows in the project, otherwise Dashboards → New widget
+   (scope Traces, measure Total Cost, Total Count, group by tenant, filter Environment = production), shown and not
+   saved. Expected: Harbor about $0.25, Alder about $0.16, Ember about $0.10. Harbor costs the most with fewer requests
+   than Alder (53 against 56): nearly all its questions go to research, which means more model calls.
+
+The figures are the recording's, the same in every project: replay keeps the tokens and Netra prices them again
+(checked: a replayed `8fa146f2` costs the same $0.00402). Members' own development runs add to the totals if the
+Environment filter is left off.
+
+### Friday: the numbers behind today
 
 - Dashboards → "Harbor since the release (Session 6)": Research latency by brand, then the two searches-per-request
   widgets.
-- Traces → Environment = development → metadata `loop_guard.triggered` = `true`: the members' guarded turns from step 4.
+- Traces → last 6 hours → Environment = development → metadata `loop_guard.triggered` = `true`: the members' guarded
+  turns from hands-on step 4.
 - Alerts → create a rule: show the form (the metric, a filter on the research span, the threshold, the window, the
   contact point) and close it **without saving**. Group projects have no contact point; nothing fires.
 

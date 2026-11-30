@@ -1,44 +1,79 @@
-# Session 6 · The group exercise: three seeded failures (answers)
+# Session 6 · Part 4, three tickets: the seeded failures (answers)
 
-Run once before the session, on the session project (all three checked in Netra in the dry run):
+Three broken traces, replayed into every group's project each morning with the traffic (facilitator guide, "Before
+the day"). Recorded once, free, with scripted models that make the same mistake every time, so every group finds the
+same traces:
 
 ```
-uv run python scripts/seeded_failures.py         # seeded-1, seeded-2, seeded-3, as development traces
+uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl
 ```
 
-Each group takes one. They find it in Netra (filter `session_id` contains `seeded`), and say what went wrong and what on the
-trace gave it away. Scripted models make the same mistake every time, so every group finds the same trace.
+The deck's order is not the script's: the script keeps its own numbers, so the session ids are not the ticket numbers.
 
-## seeded-1 · An unclear tool description picks the wrong tool
+| Ticket | What it is | Session id |
+| --- | --- | --- |
+| 1 · The quiet error | a tool returns its error as normal text | `seeded-2` |
+| 2 · The wrong tool | an unclear tool description picks the wrong tool | `seeded-1` |
+| 3 · The missing step | a span with no parent | `seeded-3`, and a `save_memory` trace with no session |
 
-Maya asks "What is the warranty on the Flask Trail 750?" The answer: "Harbor's bottles carry a two-year warranty, from
-what the web says." The real warranty is five years, in `get_brand_facts`.
+All three are development traces: Netra → Traces → last 6 hours → Environment = development → Session ID as above.
+Describe the symptom only, let the room find the span that gives it away, then confirm.
 
-**On the trace.** The `find_tool` span's output lists the tools with their descriptions: `get_brand_facts` says only
-"facts"; `search_web` says "look up anything: products, warranties, prices, news". A `choose a tool` span records
-`tools.offered` and `tools.picked = search_web`. Then `search_web`, and an answer from a web page.
+## Ticket 1 · The quiet error (`seeded-2`)
 
-**The lesson.** The trace shows the choice and what the model was offered, so a wrong tool is a description problem you
-can see, not a mystery. Fix: say what `get_brand_facts` is for, in the words a question uses ("warranty, prices, launch
-dates").
+Tried before any method slides: the room has only what parts 2 and 3 gave them.
 
-## seeded-2 · A tool returns its error as normal text
+**Symptom.** "Anything new from Breeze's competitors this week?" The answer: "Nothing new from Breeze this week."
+Nothing is red.
 
-"Anything new from Breeze's competitors this week?" The answer: "Nothing new from Breeze this week."
-
-**On the trace.** Every span is green. The `run_tool` span's output is `{"status": "success", "result": "Search quota
-exceeded for this month. Upgrade your plan to continue."}`. The model read an error as an empty week.
+**On the trace.** Every span is green. The `run_tool` span's input is `search_web`; its output is
+`{"status": "success", "result": "Search quota exceeded for this month. Upgrade your plan to continue."}`. The model
+read an error as an empty week.
 
 **The lesson.** A status is only as true as the code that sets it. The tool must raise, or return a result the model
-and the trace can both tell is an error, so the span goes red and an Error Rate alert can see it.
+and the trace can both tell is an error, so the span goes red and an error-rate chart or alert can see it. Read what
+tools return, not only their status.
 
-## seeded-3 · A span with no parent
+## Ticket 2 · The wrong tool (`seeded-1`)
 
-"Remember: Maya prefers navy." The turn's trace looks complete. Somewhere else in the project is a `save_memory` trace
-on its own: no session, no user, no brand.
+**Symptom.** Maya asks "What is the warranty on the Flask Trail 750?" The answer: "Harbor's bottles carry a two-year
+warranty, from what the web says." The real warranty is five years (`workspaces/harbor/facts.md`, the brand book, and
+`get_brand_facts`).
 
-**On the trace.** Filter session `seeded-3`: one `turn` span. Filter span name `save_memory`: a root span, in a trace
-of its own, with no session, user or brand. Nobody finds it from the turn, and no per-brand view counts it.
+**On the trace**, in order:
+
+1. `find_tool`, input `{"query": "look up the warranty facts"}`. Its output lists five tools, each with its
+   description.
+2. `choose a tool`, the step where the tool is chosen:
+   - `tools.offered`: get_brand_details, search_web, propose_brand_fact, get_brand_facts, describe_image.
+   - `tools.descriptions`, one line each. The two that matter:
+     - `search_web: look up anything: products, warranties, prices, news`
+     - `get_brand_facts: facts`
+   - `tools.picked`: `search_web`, one of the tools offered. Its output: `{"tool": "search_web", "arguments": {"query":
+     "Harbor Flask Trail 750 warranty"}}`.
+3. `run_tool` with `search_web`: web pages about bottles, none with Harbor's warranty.
+4. The reply: a two-year warranty "from what the web says".
+
+**How the room gets to the cause.** The right tool was offered: `get_brand_facts` is in the list. Its description says
+only "facts"; `search_web`'s names warranties. A model matching the question to the descriptions picks `search_web`.
+Nothing broke: the choice followed the descriptions. In LaunchKit the real description is "this brand's facts that
+change over time, true today: warranty, prices, launch dates", and with it the same question picks `get_brand_facts`.
+
+**The lesson.** Record the decision: the tools offered, with their descriptions, and the one picked, so a wrong tool
+is a description problem you can see, not a mystery. Write tool descriptions as carefully as prompts, in the words a
+question uses.
+
+**What is scripted here.** The model is scripted, so there is no real model span for the choice. The `choose a tool`
+span stands in for it: it records what a real trace shows across the `find_tool` output and the next `run_tool` input
+(part 2's decision span on `demo-live` is the real-model version).
+
+## Ticket 3 · The missing step (`seeded-3`)
+
+**Symptom.** "Remember: Maya prefers navy." The turn's trace looks complete, but the memory write is not in it.
+
+**On the trace.** Session `seeded-3`: one `turn` span, nothing under it. Then filter Name = `save_memory` (clear the
+Session ID filter): a root span in a trace of its own, with no session, no user and no brand. Nobody finds it from the
+turn, and no per-brand view counts it.
 
 **The lesson.** Context has to travel. The memory write was taken off a queue by a worker that started from an empty
 context. Carry the context with the job (`opentelemetry.propagate.inject` into the job, `extract` in the worker), or
