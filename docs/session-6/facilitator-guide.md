@@ -118,16 +118,20 @@ Ember's average carries one slow request before the release (Priya, 144 s, a mod
 
 ## Part 1 · The problem (10 minutes)
 
-**P1a, live: Maya asks.** Your `.env`: your group's key, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`, no
-`LOOP_GUARD`. `uv run launchkit ui` (`--port 8001` if 8000 is taken), open the page, sign in as Maya at Harbor, New
-conversation, and send, word for word:
+**P1a, live: Maya asks.** Your `.env`: your group's key, `LAUNCHKIT_SEARCH=saved`, `LAUNCHKIT_SEARCH_DELAY=5`, and
+**`LOOP_GUARD=0`**: on this branch the guard is on unless `.env` says 0, and a guarded run stops after two searches.
+`uv run launchkit ui` (`--port 8001` if 8000 is taken). **Before the session, send one request to warm it up**: the
+first request after starting the page loads the search model and takes about 15 seconds longer. Then sign in as Maya
+at Harbor, New conversation, and send, word for word:
 
 > What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying.
 
 While it runs (about a minute), ask the room what they expect back.
 
-**P1b: the 200.** Point at the reply and the side panel's "took 54 s". For the 200: open DevTools → Network before
-sending; the row `events?after=0` (type eventsource) shows status 200 and a time of about 54 s, the length of the turn.
+**P1b: the 200.** Point at the reply and the side panel's "took N s": 50 to 70 seconds, depending on how busy the model
+proxy is (the five searches are always 25 s; each model call takes 1 to 5 s). Quote the number on screen, not the
+deck's 54. For the 200: open DevTools → Network before sending; the row `events?after=…` (type eventsource) shows
+status 200 and a time a few seconds longer than the turn.
 The `POST /run` row also says 200, at once: it only starts the turn. Leave the question open; the hands-on answers it.
 
 **Backup, if the proxy is slow or down:** Netra → Traces → last 6 hours → Session ID = `demo-live` → open it. The
@@ -193,8 +197,8 @@ on the card (`docs/obs-1.md`).
 | --- | --- | --- | --- | --- |
 | 0–5 | 1 · Dashboards | Dashboards → "Harbor since the release (Session 6)", last 6 hours. Searches per request (v3, then v4), then research latency by brand, then Harbor's research v3 against v4. | Optional: ask for Harbor's searches on v3 against v4. | Harbor: 1–5 searches, then 5 every time; research about 23 s, then 37. Ember and Alder do not jump. |
 | 5–10 | 2 · One trace + MCP | Traces → Session ID = `0570f376` (backup `122e4e01`) → open. Five `search_web` spans, each output "No pages found … Try different words", then `save_brief` and an honest reply. Nothing red. | "Why is Harbor slow since the v4 release?", then where the empty searches come from in the repo. | The `own_site` line in `launchkit/tools/search_web.py`. |
-| 10–14 | 3 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, about 54 s. |
-| 14–20 | 4 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). Mention the real fix, and why one search at a time (below). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, about 30 s, "I couldn't find research for this; here's what I can do without it." |
+| 10–14 | 3 · Their trace | Help anyone whose agent cannot find their trace. | Send Maya's request; ask for their latest trace by name. | Development: prompts visible. Five searches, 50 to 70 s. |
+| 14–20 | 4 · The guard | Show `launchkit/guardrails/loop_guard.py` (about 15 lines). Mention the real fix, and why one search at a time (below). | Set `LOOP_GUARD=2`, restart, resend; ask the agent to compare their two traces. | Two searches, about 30 s (40 s on the first request after a restart). The reply is the main agent's own words: no research found, and what it can do instead. The guard's sentence, "I couldn't find research for this; here's what I can do without it.", is in `run_tool`'s output. The search where it stopped shows red: the guard stops the agent with an error (`StopAgentRun`); the trace as a whole is not marked as failed. |
 | 20–25 | 5 · Alert on what? | Traces → last 6 hours → Environment = development → filter metadata `loop_guard.triggered` = `true`: the members' guarded turns. Then run the discussion; no alert is set up. | Ask for their traces with `loop_guard.triggered = true`. | `loop_guard.attempts = 2` on the turn span; the `loop_guard_triggered` event on the `search_web` span where it stopped. |
 
 **Before the session, check every member's agent can see the project.** A member without the MCP server sees nothing
