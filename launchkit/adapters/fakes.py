@@ -657,25 +657,34 @@ class RetryModel(BriefModel):
 
 
 class WrongToolModel(FakeModel):
-    """Session 6, seeded failure 1: an unclear tool description makes it pick the wrong tool. Asked for the warranty,
-    it looks for tools, and picks search_web over get_brand_facts. Its decision is recorded on a span of its own,
-    the tools it was offered and the one it picked, so the trace shows the choice, not only the call."""
+    """Session 6, seeded failure 1: an unclear tool description makes it pick the wrong tool. Asked for the warranty, it
+    asks find_tool, reads the descriptions it gets back, and picks the first read tool whose description mentions
+    warranties: search_web ("look up anything: products, warranties…"), never get_brand_facts ("facts"). Its decision
+    is recorded on a span of its own: every tool offered with its description, and the one it picked, so the trace
+    shows why, not only the call."""
 
     def __init__(self):
         super().__init__("wrong_tool")
 
     def answer(self, messages, tools):
+        import json
+
         from netra import Netra, SpanType
 
         done = fresh_results(messages)
         if not done:
-            return tool_call_response("find_tool", {"query": "look up the warranty"}, "find_1")
+            return tool_call_response("find_tool", {"query": "look up the warranty facts"}, "find_1")
         if len(done) == 1:
-            offered = re.findall(r"^tool (\w+)", done[0], flags=re.M)
+            offered = re.findall(r"^tool (\w+) \((\w+)\): (.*?) · call", done[0], flags=re.M)
+            picked = next(name for name, kind, note in offered if kind == "read" and "warrant" in note)
+            arguments = {"query": "Harbor Flask Trail 750 warranty"}
             with Netra.start_span("choose a tool", as_type=SpanType.GENERATION) as span:
-                span.set_attribute("tools.offered", offered)
-                span.set_attribute("tools.picked", "search_web")
-            return door_call(tools, "search_web", {"query": "Harbor Flask Trail warranty"}, 2)
+                span.set_attribute("input", done[0])
+                span.set_attribute("tools.offered", ", ".join(name for name, _, _ in offered))  # strings: Netra shows a list as raw OTLP
+                span.set_attribute("tools.descriptions", "\n".join(f"{name}: {note}" for name, _, note in offered))
+                span.set_attribute("tools.picked", picked)
+                span.set_attribute("output", json.dumps({"tool": picked, "arguments": arguments}))
+            return door_call(tools, picked, arguments, 2)
         return text_response("Harbor's bottles carry a two-year warranty, from what the web says.", messages)
 
 

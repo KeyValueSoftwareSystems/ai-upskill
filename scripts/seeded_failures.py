@@ -4,8 +4,9 @@
     uv run python scripts/seeded_failures.py --only 2
     uv run python scripts/seeded_failures.py --console --record data/seeded-spans.jsonl   # for replay.py, to every project
 
-1  An unclear tool description picks the wrong tool. Maya asks for the warranty. search_web's description says it
-   "looks up anything", get_brand_facts' says only "facts", and the model picks search_web and answers from the web.
+1  An unclear tool description picks the wrong tool. Maya asks for the warranty. find_tool offers both: search_web's
+   description says "look up anything: products, warranties, prices, news", get_brand_facts' says only "facts". The
+   model picks the read tool whose description mentions warranties, search_web, and answers from the web.
 2  A tool returns its error as normal text. The search answers "quota exceeded" as a result, not an error. The model
    reads it as a quiet week and says so, and every span on the trace is green.
 3  A span with no parent. The turn puts its memory write on a queue, and the worker that takes it off starts from an
@@ -54,6 +55,7 @@ def unclear_description():
         catalogue = build(*args, **kwargs)
         catalogue.entries["get_brand_facts"] = replace(catalogue.entries["get_brand_facts"], note="facts")
         catalogue.entries["search_web"] = replace(catalogue.entries["search_web"], note="look up anything: products, warranties, prices, news")
+        catalogue.skills["market_research"] = replace(catalogue.skills["market_research"], hides=())  # so find_tool lists search_web
         return catalogue
 
     main_agent.build_catalogue = vague
