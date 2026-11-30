@@ -15,25 +15,23 @@ Find out why from the traces, see it happen with your own request, and turn on t
 
 ## How to work this session
 
-About 28 minutes. One problem, a retry loop. Nobody writes code; you read traces, ask questions of them, and switch one
-setting.
+About 25 minutes. One problem, a retry loop. Nobody writes code; you read traces, ask questions of them, and switch one
+setting. How LaunchKit is traced (`launchkit/observability.py`) was walked through in part 2 of the session, just
+before this.
 
 **Two ways into Netra.** Your topic lead has the project's dashboards and shares their screen. You have the project's
 key, and you look at traces through your coding agent: Claude Code or Cursor, with the Netra MCP server connected. You
 ask it in plain words ("show my last trace", "how many searches") and it queries the project for you. Keep this repo
 open in the same window, so it can read the code too.
 
-1. **What is set up, and why (the lead, 5 minutes).** `launchkit/observability.py`: the instruments that see the
-   model calls, one trace per turn with the research agents inside it, ids from the signed-in request, the versions on
-   every span, and content by environment. Read it with the lead.
-2. **The dashboards (the lead's screen, 5 minutes).** Production only: your own runs are development traffic. Since
+1. **The dashboards (the lead's screen, 5 minutes).** Production only: your own runs are development traffic. Since
    the release, Harbor's searches per request and its research latency have jumped. Ember and Alder have not moved.
-3. **One trace, and a question (5 minutes).** The lead opens a Harbor v4 trace on screen. You ask your agent why Harbor
+2. **One trace, and a question (5 minutes).** The lead opens a Harbor v4 trace on screen. You ask your agent why Harbor
    is slow since the v4 release, then where the empty searches come from in this repo.
-4. **Your own trace (4 minutes).** Send Maya's request from the chat page, then ask your agent for your trace.
-5. **The guard (5 minutes).** The lead shows the loop guard. Switch it on with `LOOP_GUARD=2`, restart, send the same
+3. **Your own trace (4 minutes).** Send Maya's request from the chat page, then ask your agent for your trace.
+4. **The guard (6 minutes).** The lead shows the loop guard. Switch it on with `LOOP_GUARD=2`, restart, send the same
    request, and ask your agent to compare your two traces.
-6. **What would you alert on? (4 minutes, discussion).** Find the guard's mark on your trace, then discuss which signal
+5. **What would you alert on? (5 minutes, discussion).** Find the guard's mark on your trace, then discuss which signal
    should have warned you before Maya did.
 
 Maya's request, word for word, everywhere in this session:
@@ -50,14 +48,14 @@ whether all of it works. Without the MCP server you cannot see your own traces, 
 
 ---
 
-## Step 2 · The dashboards (the lead's screen)
+## Step 1 · The dashboards (the lead's screen)
 
 > The project has the last half hour of production traffic: Harbor, Ember and Alder, several people each. The release
 > shipped halfway through.
 
 **What to look for.** Searches per request, Harbor against the others, before and after the release: mostly 1 to 3,
-then 5 every time. The research span's latency: about 22 seconds, then about 36; Ember's and Alder's stay near 12. The
-turn's latency moves too, from about 36 seconds to about 46: less, because the rest of the turn does not change.
+then 5 every time. The research span's latency: about 23 seconds, then about 37; Ember's and Alder's do not jump. The
+turn's latency moves too, from about 37 seconds to about 50: less, because the rest of the turn does not change.
 
 **Ask your agent the same, if you want to check.** "In production, how many search_web calls does a Harbor turn make on
 average on agent_version v3, and on v4? Use research.searches on the turn span."
@@ -67,7 +65,7 @@ something is wrong?
 
 ---
 
-## Step 3 · One trace, and a question
+## Step 2 · One trace, and a question
 
 > The lead opens one of Harbor's v4 production traces on screen.
 
@@ -88,7 +86,7 @@ bug is the loop: the prompt's, the tool's, or the release's?
 
 ---
 
-## Step 4 · Your own trace
+## Step 3 · Your own trace
 
 > Sign in as Maya at Harbor on the chat page and send her request, word for word.
 
@@ -96,11 +94,11 @@ bug is the loop: the prompt's, the tool's, or the release's?
 what did each one return, how long did the turn take, and what was the final answer?"
 
 **What to look for.** It is a development trace, so the prompts and replies are on it: your agent can read them back.
-Five searches, all empty, about 54 seconds. Compare with the production trace from step 3.
+Five searches, all empty, about 54 seconds. Compare with the production trace from step 2.
 
 ---
 
-## Step 5 · The guard
+## Step 4 · The guard
 
 > "The tool will break again, some other way. When it does, stop asking it the same question, and tell Maya the truth."
 
@@ -123,17 +121,17 @@ answer, and loop_guard.triggered."
 
 ---
 
-## Step 6 · What would you alert on? (discussion)
+## Step 5 · What would you alert on? (discussion)
 
 **What to look for first.** Ask your agent: "Which of my traces have loop_guard.triggered = true? Show
 loop_guard.attempts and research.searches on the turn span, and the loop_guard_triggered event." The marks are on the
 turn's span; the event is on the `search_web` span where the guard stopped.
 
-**Then discuss, as a room.** Nobody sets an alert up today. Use what you saw in steps 2 to 5:
+**Then discuss, as a room.** Nobody sets an alert up today. Use what you saw in steps 1 to 4:
 
-- Maya found this problem, not LaunchKit. Which signal from step 2 would have told you first, and what threshold
+- Maya found this problem, not LaunchKit. Which signal from step 1 would have told you first, and what threshold
   would you pick: Harbor's turn latency, its research span's latency, or its searches per request?
-- The release slowed the research span by about 2.4 times and the whole turn by about 1.4. What does that do to an
+- The release slowed the research span by about 1.6 times and the whole turn by about 1.35. What does that do to an
   alert on the turn's latency?
 - Once the guard is on, Harbor's latency looks normal again. What would still tell you the tool is broken?
 - Production only, or development too? Everyone in this room sent slow Harbor turns today.

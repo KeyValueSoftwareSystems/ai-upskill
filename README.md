@@ -59,7 +59,7 @@ uv run launchkit check obs                       # the guard's check, offline. R
 
 ### The Netra MCP server
 
-**Needed before the day:** it is how you see your own traces, from step 3 on. Use your group's key, and the MCP URL on
+**Needed before the day:** it is how you ask about the traces, from step 2 on. Use your group's key, and the MCP URL on
 the same host as your endpoint: the endpoint with `/telemetry` replaced by `/mcp` (for example
 `https://api.getnetra.ai/mcp`). `check_setup --netra` prints the exact URL.
 
