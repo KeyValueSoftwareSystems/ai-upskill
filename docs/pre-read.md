@@ -9,10 +9,10 @@ traces in production to spot a problem, find its cause and prove the fix. An age
 latency and a wrong answer. Without a trace, nobody can say which step caused it.
 
 Please read this before the session, and do the setup at the end: **the hands-on needs it working on your machine
-before the day**. In the session your group follows one production problem end to end on LaunchKit, in its own Netra
-project: see it on the dashboards, find the cause in a trace with your coding agent, and guard against it. Then the
-room works through three more tickets together, and spends "a week after go-live" deciding what to keep, what it
-costs, and what to alert on. The session ends with a short quiz. For each topic below, read the links at the end of
+before the day**. In the session your group works one production problem end to end on LaunchKit, in its own Netra
+project, as five requirements: make the request explainable, find who else is affected, find the cause, make the agent
+fail well, and decide what to alert on. Then two tickets, a few production problems (what to keep, redaction, replay,
+cost), and a short quiz. For each topic below, read the links at the end of
 the section and come with a view and a reason.
 
 <div class="toc">
@@ -57,7 +57,7 @@ Agents break the assumptions most monitoring was built on:
 Until this session LaunchKit had only `launchkit/trace.py`. It records tokens per model call and an estimate per tool
 result. It says nothing about the order of steps, the tools called, the sub-agents, who asked, or which version ran.
 
-**Come with a view on.** Maya asks what Owala is doing this season. After about a minute she gets "no public
+**Come with a view on.** Maya asks what Stanley is doing this season. After about a minute she gets "no public
 information", with a 200. What would you look at first today, and what would be missing?
 
 **Read:** [OpenTelemetry, observability primer](https://opentelemetry.io/docs/concepts/observability-primer/)
@@ -268,8 +268,8 @@ The operations questions:
 - **from a bad trace to a test case:** the hand-off to the agent evaluation session.
 
 **Alert on the part that changed.** In the hands-on, Harbor's research step goes from about 23 to 37 seconds after a
-release, but the whole request only from about 37 to 50, so an alert on the whole request at 50 seconds never fired in
-our testing. Alert on the step, and on the guard once one exists.
+release, but the whole request only from about 38 to 49.5 on average, so an alert on the average whole request at 50
+seconds never fired. Alert on the step, and on the guard once one exists.
 
 **Replaying a trace as a test.** Turning a bad production trace into a test needs its inputs: the message, the brand,
 the versions and the tool results. That pulls against keeping no prompts in production. Full content, inputs only in a
@@ -346,31 +346,32 @@ tool. Please arrive already knowing the following.
 
 ## 13 · The session at a glance
 
-About two hours, in six parts. You write no code: tracing is already set up, and you read traces, ask questions of
-them and switch one setting.
+About two hours. The slides set problems; your group works them out live in Netra.
 
 | Part | What happens | You need |
 | --- | --- | --- |
-| 1 · The problem (10 min) | A live request that returns 200 with a wrong-looking answer. | nothing |
-| 2 · Read a trace (20 min) | A healthy request in Netra, step by step; sessions; how LaunchKit is traced (`launchkit/observability.py`); where the agent's choice is recorded. | Netra or your coding agent |
-| 3 · Hands-on (25 min) | Your group follows one production problem end to end, in five steps (below). | everything in section 14 |
-| 4 · Three tickets (15 min) | Three broken traces, worked as a room. | your coding agent, optional |
-| 5 · A week after go-live (20 min) | What to keep, what it costs, what to alert on. | nothing |
-| 6 · Quiz and wrap-up (20 min) | Eight questions. | nothing |
+| The problem (7 min) | A live request that returns 200 with a wrong answer. | nothing |
+| Logs, metrics and traces (21 min) | What logs and metrics can't tell you, what an agent trace adds, how tracing works. | nothing |
+| Netra, live (5 min) | A healthy request, a conversation, the group dashboard, the MCP. | nothing |
+| Hands-on: five requirements (about 45 min) | Your group works Maya's problem end to end (below). | everything in section 14 |
+| Two tickets (12 min) | Two broken traces, investigated in your group's project. | Netra or your coding agent |
+| In production (about 20 min) | What a trace keeps, redaction, replaying a trace, cost, the cost of tracing. | Netra or your coding agent |
+| Quiz (5 min) | Five questions. | nothing |
 
-**The hands-on, in five steps.** This morning LaunchKit shipped a release, agent v4. Harbor's team says competitor
-questions have gone slow and come back with nothing found; Ember and Alder say theirs are fine.
+**The five requirements.** Since the v4 release, Harbor's competitor research comes back empty and slow; Ember and
+Alder say theirs are fine.
 
-1. **Dashboards** (your topic lead's screen): what changed, for whom, and when.
-2. **One trace, and a question:** the lead opens one of Harbor's traces; you ask your coding agent why Harbor is slow,
-   then where it comes from in the repository.
-3. **Your own trace:** you send Maya's request from the chat page and ask your agent for your trace.
-4. **The guard:** you switch on a loop guard (`LOOP_GUARD=2` in `.env`), send the same request again, and compare.
-5. **What would you alert on?** A discussion; no alert is set up.
+1. **Make the request explainable** (12 min): add who asked, the brand, and what each search found to LaunchKit's
+   traces (two TODOs, a few lines of code), then send Maya's question again.
+2. **Who else is affected?** Numbers before and after v4, for every brand.
+3. **Find the cause:** from the traces to the line in the repository.
+4. **Make it fail well:** design a guard, switch on LaunchKit's (`LOOP_GUARD=2`), and compare the two runs.
+5. **Know before Maya does:** what would you alert on? A discussion.
 
-Your topic lead has your group's Netra project and dashboards and shares their screen. You see traces through your
-coding agent, with the Netra MCP server connected and **this repository open in the same window**, so the agent can
-read the code too. The card with copy-paste questions is `docs/obs-1.md` on the branch.
+**How groups work.** One driver per group, and the group reasons together. The driver works in the Netra UI if they
+have a login, or asks their coding agent through the Netra MCP server, with **this repository open in the same
+window**. Claude Code is recommended; Cursor is untested with large traces. An agent question takes 30 to 75 seconds.
+The card is `docs/obs-1.md` on the branch: each requirement's task and "done when", no steps.
 
 ## 14 · Before the session: set up
 
@@ -407,7 +408,7 @@ LAUNCHKIT_SEARCH_DELAY=5
 - `NETRA_ENV=development` keeps prompts and replies on your traces. Production traces in the project hide them.
 - `LAUNCHKIT_SEARCH=saved` and `LAUNCHKIT_SEARCH_DELAY=5` make the search read saved pages and take as long as a real
   search, so everyone gets the same results.
-- Leave `AGENT_VERSION` unset (v4, this morning's release) and `LOOP_GUARD` unset or `0` until hands-on step 4.
+- Leave `AGENT_VERSION` unset (v4, the release) and `LOOP_GUARD` unset or `0` until requirement 4.
 
 ### 3. Connect your coding agent to the Netra MCP server
 
@@ -491,7 +492,7 @@ If it lists them, you are ready.
 | `Netra refused the span` | The key is wrong, or the endpoint is not the one your topic lead gave. |
 | `Netra MCP in Claude Code or Cursor ... FAIL` | Add the server as in step 3. For Cursor, check `mcp.json` is valid JSON and the `url` is exactly the MCP address. |
 | `claude mcp list` shows netra as failed | The header is missing or the key is wrong: `claude mcp remove netra`, then add it again. |
-| Your agent finds no traces, or another group's | The MCP server uses a different key from your `.env`. Add it again with your group's key. Then ask for the last hour: an empty answer is often a time window that is too narrow. |
+| Your agent finds no traces, or another group's | The MCP server uses a different key from your `.env`. Add it again with your group's key. Then ask for the past 30 days: an empty answer is often a time window that is too narrow. |
 | The chat page answers, but no trace appears | `NETRA_OTLP_ENDPOINT` is missing from the `.env` the chat page reads: add it and restart `uv run launchkit ui`. |
 | `Address already in use` | Another program has the port: `uv run launchkit ui --port 8001`. |
 | The chat page cannot reach the model | VPN off, or your LiteLLM key is missing or out of budget. |
@@ -501,10 +502,11 @@ If it lists them, you are ready.
 
 Send one of Maya's requests from the chat page, for example the one the session uses, word for word:
 
-> What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying.
+> What is Stanley doing for its bottle launch this season? I want their message, their channels, and what we should avoid copying.
 
-It takes about a minute. Then ask your coding agent, through the Netra MCP, for that trace, and answer three
-questions: how many model calls did it make, which step took longest, and what did it cost? Note what you couldn't
+It takes about a minute. Then ask your coding agent, through the Netra MCP, for the latest development trace in the
+past hour. On this branch your traces don't carry your name, user or brand yet (that is requirement 1), so in a shared
+project pick yours by its time. Answer three questions: how many model calls did it make, which step took longest, and what did it cost? Note what you couldn't
 answer, and why.
 
 Then read `launchkit/observability.py` (about 130 lines) and section 11, and pick the line you think matters most.
