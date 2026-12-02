@@ -2,7 +2,8 @@
 
 The slides are problem statements and requirement cards; the session runs live in Netra and the room works things out.
 The steps and the answers are here, not on the slides. Parts, in the deck's order: the opening, what an agent trace
-adds, a Netra tour, five requirements on Maya's request, two tickets, production problems, wrap-up. This branch
+adds, a Netra tour, five requirements on Maya's request (requirement 1 is 12 minutes), two tickets, production
+problems, the quiz (5 questions) and wrap-up. This branch
 (`-solutions`) is `-prd` with requirement 1 done, `LOOP_GUARD=2` switched on, and these notes. The participants' card
 is `docs/obs-1.md`: the task and "done when" only.
 
@@ -26,8 +27,30 @@ session, and is never loaded again: the same data serves every group on every da
 holds about 30 minutes of traffic with the v4 release halfway; participants' own runs land at "now", in the same
 window. If a time range shorter than the load's age is set, the project looks empty: widen it.
 
-**Load date:** the course owner gives it with the handover. Netra's trace retention must outlast the last session:
-check it before the load if sessions spread over more than two weeks.
+**Always "Past 30 days", never "Last month"**, in the UI and in every question to an agent. One Netra MCP tool
+(`netra_get_trace_filter_values`) refuses a range longer than 30 days, and "last month" makes agents ask for 31.
+
+**Load date:** the course owner gives it with the handover. Netra keeps traces for 90 days; "Past 30 days" reaches back
+30. A group whose session is more than 30 days after the load gets its project loaded again (one command, "The one
+load").
+
+## How the hands-on runs: one driver per group
+
+In each group one person drives and the group reasons together. The driver works **in the Netra UI** if they have a
+login, or **through Claude Code with the Netra MCP server**, with the repo open in the same window. Claude Code is the
+recommended client: every prompt below was tested in it (Claude Code 2.1.333, default settings, a clean `-prd` checkout,
+so the agent could not read these answers). Cursor is untested for large traces.
+
+- **A question takes 30 to 75 seconds** and costs about $0.40 to $0.70 (measured on Opus 5.5; less on a smaller model).
+  Budget one or two questions per requirement.
+- **A whole trace is too big to come back inline** (`demo-live` is about 250,000 characters). Claude Code saves it to a
+  file and reads it from there with Read or `jq`. If Claude Code asks to read a saved tool result, **allow it**; refuse
+  and the agent cannot see the spans. `MAX_MCP_OUTPUT_TOKENS` does not help: above it sits a second size cap.
+- **There is no compare tool**: "compare two traces" means the agent opens both. It works (requirement 4).
+- **Metrics come from `netra_query_metrics`**, which the agent found by itself when asked "using Netra's metrics".
+  Counting trace by trace is not practical (about 140 traces of about 90 KB each).
+- The tested results below come from the test project, which holds several copies of every recording; in a group's
+  project, loaded once, each session id finds one trace and the numbers match the recording.
 
 ## The story in one paragraph
 
@@ -205,8 +228,10 @@ places.
 - `uv run launchkit check obs-enrich` passes: two checks, the ids on every span and `search.pages_found` on every search.
   It is offline (a scripted model). On `-prd` both fail until the TODOs are done.
 
-Members with only the key do the filtering through their coding agent: "Find my latest trace: user id
-<name>-maya, tenant harbor. What does search.pages_found say on each search_web span?"
+**Agent prompt (tested):** "Find my latest request in Netra: user id `<name>-maya`, tenant harbor, environment
+development. Show the search.pages_found attribute on each of its search_web spans." Returns, in about 30 s (8 turns,
+$0.43): the trace, its five `search_web` spans with their queries, each `search.pages_found = "0"` (stored as a string),
+and that each still reports success with "No pages found". The test used user `maya` and session `demo-live`.
 
 ## Requirement 2 · Who else is affected?
 
@@ -225,10 +250,27 @@ about 12 s. Ember's average carries one slow request before the release (Priya, 
 Ember sits near 15 s, before and after. Neither Ember nor Alder jumps at the release: say so before someone reads
 Ember's 24 → 16 as "Ember got faster".
 
+**Agent prompts (tested):**
+- "Using Netra's metrics, compare Harbor's research-step time before and after v4 with Ember's and Alder's, production
+  only." About 75 s (25 turns, $0.69). The agent found `netra_query_metrics` without being told, worked out that the
+  research step is recorded twice (LaunchKit's `research` span and the agent run inside it) and counted it once, and
+  returned averages and p95 by brand and version: Harbor 22.2 s → 35.5 s, Ember 18.3 → 15.0, Alder 11.7 → 11.9 (test
+  project). It called Ember's change noise.
+- "Using Netra, compare Harbor's searches per request (research.searches on the turn span) before and after
+  agent_version v4 with Ember's and Alder's, production only, past 30 days." About 70 s (22 turns, $0.67): Harbor 2.68
+  → 5.08, Ember 1.15 → 1.14, Alder 0.88 → 0.82, with the spread (Harbor v4 almost all 5, some 6).
+
 ## Requirement 3 · Find the cause
 
-Members ask Claude Code or Cursor, with the Netra MCP server **and this repo open in the same window**, why Harbor's
+The driver asks Claude Code, with the Netra MCP server **and this repo open in the same window**, why Harbor's
 searches are empty since v4 and which line causes it.
+
+**Agent prompt (tested):** "In Netra's production traces, every Harbor search_web call on agent_version v4 returns 'No
+pages found', and Ember's and Alder's don't. Using the traces and this repo, which line causes it, and why only
+Harbor?" About 45 s (11 turns, $0.67). Returns `launchkit/tools/search_web.py` (the `own_site` filter, v4 only),
+`main_agent.py` passing `ws.rules.get("own_site", "")`, Ember's and Alder's `own_site` against Harbor's `rules.yaml`
+with none, and why `""` is in every page; with one Harbor v4 trace (5 empty searches) and one Ember v4 trace (pages
+found) as evidence.
 
 **The answer:** the `own_site` line in `launchkit/tools/search_web.py`,
 `found = [text for text in found if own_site not in text]` (only when `agent_version != "v3"`), plus Harbor's
@@ -254,6 +296,12 @@ The room designs a guard first (what to count, when to stop, what Maya should re
 stopped shows red (`StopAgentRun`), with the `loop_guard_triggered` event; the trace as a whole is not marked failed.
 Backup: `demo-guard`.
 
+**Agent prompt (tested):** "Compare demo-live and demo-guard: number of searches, total time, loop_guard attributes."
+About 40 s (9 turns, $0.49). Returns 5 searches against 2 (the second marked as an error), 64.4 s against 29.7 s, the
+research step 33.6 s against 12.7 s, `loop_guard.triggered` false against true with `loop_guard.attempts = 2`, and the
+`loop_guard_triggered` event and `StopAgentRun` exception on the second search. With the members' own runs: "Compare
+my last two requests (user `<name>-maya`): …".
+
 Why one search at a time: the research agent's model is set to `parallel_tool_calls=False`. With parallel tool calls a
 model can ask for five searches in one message; they run together, and a guard that stops the agent after the second
 cannot cancel the three already running. Say this in one sentence.
@@ -271,6 +319,10 @@ No alert is set up; the room discusses. Steer towards:
 - **Once the guard is on, latency looks fine** while the tool is still broken. What still tells you: the count of
   requests with `loop_guard.triggered = true`, or searches with `search.pages_found = 0`.
 - **Production only.** Development runs are slow on v4 too; an alert that counts them fires on every classroom and demo.
+
+**Agent prompt (tested):** "In Netra, which requests in the past 30 days have loop_guard.triggered = true? Show
+loop_guard.attempts and research.searches for each." About 35 s (14 turns, $0.47): a table of the guarded requests
+(session, user, attempts 2, searches 2). For the numbers behind a threshold, reuse requirement 2's metrics prompts.
 
 ## Tickets
 
@@ -292,11 +344,24 @@ The cause: the right tool was offered, but described only as "facts", while the 
 write tool descriptions in the words a question uses, and record the tools offered and the one picked. Say what is
 scripted: the `choose a tool` span stands in for the model's choice (`demo-live`'s model spans are the real version).
 
+**Agent prompt (tested):** "Open session seeded-1 in Netra. Maya asked for the Flask Trail 750 warranty and got two
+years; the real warranty is five. Which span shows why the agent did this, and which attributes prove it?" About 30 s
+(8 turns, $0.47). Returns the `choose a tool` span with `tools.offered`, `tools.descriptions` ("get_brand_facts:
+facts" against "search_web: … warranties …"), `tools.picked = search_web` and the arguments; and adds that the web
+results never mention a warranty, so "two years" was made up: a second failure worth naming.
+
 **Ticket 2 · The missing step: `seeded-3`.** "Remember: Maya prefers navy." The trace: one `turn` span, nothing under
 it, and an empty output. Clear the Session ID filter, filter Name = `save_memory`: a root span in a trace of its own,
 same second, environment development, with no session, user or brand, and status unset. The cause: the memory write
 runs on a worker that starts from an empty context, so its span starts a new trace. The fix: carry the context with the
 job (`opentelemetry.propagate.inject` into the job, `extract` in the worker), or link the span to the turn's.
+
+**Agent prompt (tested):** "Open session seeded-3 in Netra. Maya said 'Remember: Maya prefers navy' but the memory write
+is not in that trace. Find the memory write and explain why it is not in the trace." About 35 s (11 turns, $0.49).
+Returns the `save_memory` span found by name, with `memory.note = "Maya prefers navy"`, no parent and no session, user
+or brand, at the same millisecond as the turn, and the cause (context lost at the thread boundary). On `-prd` the agent
+read `scripts/seeded_failures.py`, which shows how the failure was made: the answer is right, but ask the group to show
+the span first.
 
 ## Production problems
 
@@ -312,11 +377,25 @@ Then `launchkit/observability.py`, `Redact` and `_before_export`: content is cle
 exporter. The first version cleaned as attributes were set; Netra's processors kept writing until the span ended, and
 a production trace in the dry run still carried 192 content attributes. Lesson: test redaction where the data leaves.
 
+**Agent prompt (tested):** "Compare sessions demo-live and demo-prod in Netra: what does production hide, and what does
+it still keep?" About 55 s (13 turns, $0.62). Hidden: the `turn` input and output, the agent spans' input and output,
+every model span's prompts and completions. Kept: the same spans, tokens, cost, latency, models, `finish_reason`, the
+ids and versions, and every tool's input and output. The agent also points out that tool arguments still carry the
+request's words (the research brief restates Maya's question): a good question for the legal team's email.
+
+**Replaying a trace (2-minute discussion).** How much of a trace do you need to replay it as a test? `demo-live` keeps
+the prompts and replies, so it can be replayed exactly; `demo-prod` cannot. That is the price of the redaction.
+
 **Cost: counted once, on the lowest span.** Session ID = `8fa146f2` → the first `gpt-4.1-mini` span: $0, no tokens.
 Its `openai.chat` child: about 1,400 prompt tokens, about 20 completion tokens, about $0.0006. The trace total, about
 12,400 tokens and $0.004, is the sum of the `openai.chat` spans. Netra → Analytics, model usage: the request count for
 gpt-4.1-mini is double the real calls (the `gpt-4.1-mini` span and its `openai.chat` child count as two); the cost is
 not doubled. The load keeps the tokens and Netra prices them again (a loaded `8fa146f2` costs the same $0.00402).
+
+## Quiz and wrap-up
+
+Five questions, presenter-led, from the deck: traces against logs, the metric label, the quiet alert, the wrong tool,
+the redaction test. Then back to Maya, and the round: one thing each person will trace in a service they own.
 
 ## Numbers you can quote
 
@@ -341,5 +420,7 @@ request about 38 s, then 49.5 (1.3 times). A request costs about $0.003 to $0.01
 | A participant's request does not research at all | Their question is not word for word. |
 | A participant cannot find their own request | Requirement 1 is not done yet (no ids before it), or they did not restart `uv run launchkit ui` after the change. |
 | The proxy is slow or down | Opening: `demo-live`. Requirement 4: `demo-guard`. The checks run offline: `uv run launchkit check obs`. |
+| Claude Code says it cannot see the spans, or shows only a preview | It was refused permission to read the saved tool result. Ask again and allow it. |
+| An agent's question fails with "Time range must be at most 30 days" | It asked for "last month". Say "past 30 days". |
 | The MCP server is not connected for someone | Pair them with a neighbour from the same group; the README has both setups. |
 | A member's agent finds no traces, or another group's | Their MCP server uses a different key from their `.env`. Add it again with the group's key. |
