@@ -1,4 +1,4 @@
-# Session 6 · Part 4, three tickets: the seeded failures (answers)
+# Session 6 · The tickets: the seeded failures (answers)
 
 Three broken traces, put into the group's project with the traffic by the lead's `replay.py --session` before the
 session (facilitator guide, "Before the day"). Recorded once, free, with scripted models that make the same mistake
@@ -9,16 +9,14 @@ The deck's order is not the script's: the script keeps its own numbers, so the s
 
 | Ticket | What it is | Session id |
 | --- | --- | --- |
-| 1 · The quiet error | a tool returns its error as normal text | `seeded-2` |
-| 2 · The wrong tool | an unclear tool description picks the wrong tool | `seeded-1` |
-| 3 · The missing step | a span with no parent | `seeded-3`, and a `save_memory` trace with no session |
+| 1 · The wrong tool | an unclear tool description picks the wrong tool | `seeded-1` |
+| 2 · The missing step | a span with no parent | `seeded-3`, and a `save_memory` trace with no session |
+| not used | the quiet error: a tool returns its error as normal text | `seeded-2` (still in the recording; kept below for reference) |
 
-All three are development traces: Netra → Traces → last 6 hours → Environment = development → Session ID as above.
+All of them are development traces: Netra → Traces → last 6 hours → Environment = development → Session ID as above.
 Describe the symptom only, let the room find the span that gives it away, then confirm.
 
-## Ticket 1 · The quiet error (`seeded-2`)
-
-Tried before any method slides: the room has only what parts 2 and 3 gave them.
+## Not used · The quiet error (`seeded-2`)
 
 **Symptom.** "Anything new from Breeze's competitors this week?" The answer: "Nothing new from Breeze this week."
 Nothing is red.
@@ -31,7 +29,7 @@ read an error as an empty week.
 and the trace can both tell is an error, so the span goes red and an error-rate chart or alert can see it. Read what
 tools return, not only their status.
 
-## Ticket 2 · The wrong tool (`seeded-1`)
+## Ticket 1 · The wrong tool (`seeded-1`)
 
 **Symptom.** Maya asks "What is the warranty on the Flask Trail 750?" The answer: "Harbor's bottles carry a two-year
 warranty, from what the web says." The real warranty is five years (`workspaces/harbor/facts.md`, the brand book, and
@@ -62,9 +60,9 @@ question uses.
 
 **What is scripted here.** The model is scripted, so there is no real model span for the choice. The `choose a tool`
 span stands in for it: it records what a real trace shows across the `find_tool` output and the next `run_tool` input
-(part 2's decision span on `demo-live` is the real-model version).
+(`demo-live`'s model spans are the real-model version).
 
-## Ticket 3 · The missing step (`seeded-3`)
+## Ticket 2 · The missing step (`seeded-3`)
 
 **Symptom.** "Remember: Maya prefers navy." The turn's trace looks complete, but the memory write is not in it.
 
