@@ -3,11 +3,12 @@
 Five requirements and two tickets, worked live in Netra. Each one says what has to be true, not how: the group works
 it out together. Your topic lead has the answers.
 
-**One driver per group.** The driver works in Netra, the group reasons together:
+**Your topic lead drives.** The lead works in the Netra UI on the shared screen; the group reasons together and tells
+the lead where to look.
 
-- **In Netra:** the Netra UI if the driver has a login, or the driver's coding agent through the Netra MCP server, with
-  this repo open in the same window. **Claude Code is recommended**: every question here was tested in it. Cursor is
-  untested for large traces.
+- **Members have no Netra UI access.** To look at traces yourself (your own request in requirement 1, or to check a
+  point), ask your coding agent through the Netra MCP server, with this repo open in the same window. **Claude Code is
+  recommended**: every question here was tested in it. Cursor is untested for large traces.
 - **If Claude Code asks to read a saved tool result, allow it.** A whole trace is too large to show inline, so Claude
   Code saves it to a file and reads it from there.
 - **Time range: Past 30 days**, in the UI and in every question to the agent. Not "Last month".
@@ -29,7 +30,7 @@ Maya's question, sent as Maya at Harbor, word for word:
 Support must be able to find any customer's request and see what each search found. Make LaunchKit's traces do that,
 then send Maya's question again.
 
-**Done when** you can show, in Netra:
+**Done when** you can show, in Netra (through your agent, or on the lead's screen):
 - your request, found by filtering on user and brand alone;
 - each of its `search_web` spans, with the attribute `search.pages_found` and its value;
 
