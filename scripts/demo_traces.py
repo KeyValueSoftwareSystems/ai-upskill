@@ -17,8 +17,10 @@ model proxy, and NETRA_API_KEY and NETRA_OTLP_ENDPOINT in .env: the spans also g
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -52,8 +54,16 @@ SESSIONS = {  # session, its messages, LOOP_GUARD
 DAY_NS = 24 * 3600 * 10**9
 
 
+def fresh_data_dir() -> Path:
+    """A new data folder for every recording, so no earlier conversation or memory under the same session id leaks in."""
+    folder = Path(tempfile.mkdtemp(prefix="demo-traces-"))
+    if (settings.data_dir / "brand-store").exists():
+        shutil.copytree(settings.data_dir / "brand-store", folder / "brand-store")
+    return folder
+
+
 def run(env: str) -> int:
-    base = replace(settings, agent_version="v4", search="saved", search_delay=5.0, board="local", image_mode="fake")
+    base = replace(settings, agent_version="v4", search="saved", search_delay=5.0, board="local", image_mode="fake", data_dir=fresh_data_dir())
     observability.setup()
     record_to(args.record)
     failed = 0
