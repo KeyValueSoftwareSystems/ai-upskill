@@ -1,0 +1,12 @@
+# Step 7: your own answers to the judge's questions, for the posters you read by hand.
+# The judge is checked against these. A judge you have not checked gives numbers you cannot trust.
+#
+# run      the run you labelled
+# labels   one entry per try you read: "<case id>#<attempt>", then your yes or no for each question id
+#
+# Example:
+#   run: no-skill
+#   labels:
+#     "harbor-hindi#1": {same_meaning: "no", no_transliteration: "no"}
+run: no-skill
+labels: {}

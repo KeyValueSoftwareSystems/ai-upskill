@@ -1,0 +1,132 @@
+"""`launchkit eval ...`: the Session 7 commands. run makes a run; judge, score and compare read one."""
+
+from dataclasses import replace
+
+from rich.console import Console
+from rich.table import Table
+
+from launchkit.evals.cases import load_cases, pick
+from launchkit.evals.compare import compare, pct, run_facts, score_run, summarize
+from launchkit.evals.judge import LABELS_FILE, agreement, find_judge, judge_run, load_labels, load_questions, model_asker
+from launchkit.evals.runner import find_run, read_run, run_cases
+from launchkit.settings import settings
+
+console = Console(soft_wrap=True)
+
+
+def add_eval_parser(sub):
+    ev = sub.add_parser("eval", help="Session 7: run the test list, judge it, score it, compare two runs")
+    actions = ev.add_subparsers(dest="action", required=True)
+
+    run = actions.add_parser("run", help="run the test list through the main agent and save every answer")
+    run.add_argument("--skill", choices=["off", "on"], default="off", help="the translation skill off or on")
+    run.add_argument("--times", type=int, default=3, help="how many times to run each case")
+    run.add_argument("--cases", help="only these cases: an id, a brand or a language, e.g. hindi")
+    run.add_argument("--name", help="the run's name; default: the date and time")
+    run.add_argument("--model", help="override LAUNCHKIT_MODEL, e.g. fake:good")
+
+    judge = actions.add_parser("judge", help="ask the judge's questions about every try in a run")
+    judge.add_argument("run", help="a run name, e.g. no-skill, or a path to a run file")
+    judge.add_argument("--cases", help="only these cases: an id, a brand or a language")
+
+    score = actions.add_parser("score", help="score one run: every check, per language and per brand")
+    score.add_argument("run")
+
+    cmp_ = actions.add_parser("compare", help="compare two runs: A is the baseline, B is the change")
+    cmp_.add_argument("a")
+    cmp_.add_argument("b")
+
+    ev.set_defaults(func=cmd_eval)
+
+
+def cmd_eval(args):
+    return {"run": eval_run, "judge": eval_judge, "score": eval_score, "compare": eval_compare}[args.action](args)
+
+
+def eval_run(args):
+    current = replace(settings, model=args.model) if args.model else settings
+    _, cases = load_cases()
+    chosen = pick(cases, args.cases)
+    console.print(f"[bold]{len(chosen)} cases x {args.times}[/bold], translation skill {args.skill}, model {current.model}")
+
+    def show(r):
+        mark = "[red]failed[/red]" if r.error else "poster" if r.spec else "text only"
+        console.print(f"  {r.case:<16} #{r.attempt}  {mark:<10} {r.seconds:>5.1f} s  tools: {', '.join(r.tools) or '-'}", highlight=False)
+
+    path = run_cases(chosen, times=args.times, skill=args.skill, name=args.name, settings=current, on_record=show)
+    console.print(f"\nsaved to {path}\nnext: uv run launchkit eval score {path.stem}")
+    return 0
+
+
+def _cases():
+    return {c.id: c for c in load_cases()[1]}
+
+
+def eval_judge(args):
+    questions = load_questions()
+    if not questions:
+        console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write 1 to 3 yes/no questions first (step 6).")
+        return 1
+    path = find_run(args.run)
+    records = read_run(path)
+    if args.cases:
+        keep = {c.id for c in pick(list(_cases().values()), args.cases)}
+        records = [r for r in records if r["case"] in keep]
+    console.print(f"[bold]judging {len(records)} tries x {len(questions)} questions[/bold] from {path.name}")
+    out = judge_run(path.stem, records, _cases(), questions, model_asker(), on_answer=lambda row: console.print(
+        f"  {row['case']:<16} #{row['attempt']}  {row['question']:<22} {row['answer']:<9} {row['reason'][:70]}", highlight=False, markup=False))
+    labelled_run, labels = load_labels()
+    if labels and labelled_run == path.stem:
+        judged = read_run(out)
+        console.print("\n[bold]judge against your labels[/bold]")
+        for q, (same, total) in agreement(judged, labels).items():
+            console.print(f"  {q:<22} agrees on {same} of {total}")
+    elif labels:
+        console.print(f"\nyour labels are for the run {labelled_run!r}, not {path.stem!r}: no agreement shown")
+    else:
+        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 7)")
+    return 0
+
+
+def _summary(name: str):
+    path = find_run(name)
+    records = read_run(path)
+    judged_path = find_judge(path.stem)
+    judged = read_run(judged_path) if judged_path else []
+    return path, records, summarize(score_run(records, _cases(), judged))
+
+
+def _facts_line(records) -> str:
+    f = run_facts(records)
+    cost = f"${f['cost_usd']:.3f}" if f["cost_usd"] is not None else "cost unknown"
+    return (f"{f['tries']} tries, {f['failed']} failed, {f['seconds']:.0f} s per try, {cost} in all, "
+            f"{f['steps']:.1f} tool calls per try, translation skill used in {f['skill_used']}")
+
+
+def eval_score(args):
+    path, records, summary = _summary(args.run)
+    console.print(f"[bold]{path.stem}[/bold]  {_facts_line(records)}\n", highlight=False)
+    table = Table("check", "slice", "passed", "spread across attempts")
+    for name, s in summary.items():
+        if not s["written"]:
+            table.add_row(name, "", "[yellow]not written[/yellow]", "")
+            continue
+        spread = f"{100 * s['spread'][0]:.0f}% to {100 * s['spread'][1]:.0f}%" if s["spread"] else "-"
+        for i, (key, (p, n)) in enumerate(s["slices"].items()):
+            table.add_row(name if i == 0 else "", key, pct(p, n), spread if i == 0 else "")
+    console.print(table)
+    return 0
+
+
+def eval_compare(args):
+    path_a, rec_a, a = _summary(args.a)
+    path_b, rec_b, b = _summary(args.b)
+    console.print(f"[bold]A[/bold] {path_a.stem}: {_facts_line(rec_a)}", highlight=False)
+    console.print(f"[bold]B[/bold] {path_b.stem}: {_facts_line(rec_b)}\n", highlight=False)
+    table = Table("check", "slice", f"A {path_a.stem}", f"B {path_b.stem}", "change", "")
+    last = None
+    for row in compare(a, b):
+        table.add_row(row["check"] if row["check"] != last else "", row["slice"], row["a"], row["b"], row["change"], row["note"])
+        last = row["check"]
+    console.print(table)
+    return 0

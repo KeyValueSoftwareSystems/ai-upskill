@@ -40,6 +40,8 @@ class Settings:
     loop_guard: int = field(default_factory=lambda: int(_env("LOOP_GUARD", "2")))
     limits: Limits = Limits()
     budgets: dict = field(default_factory=lambda: {"rules": 1500, "task": 700, "facts": 1500, "history": 2000})
+    # Session 7: skills the main agent is not offered, comma-separated. The eval runs the same cases with a skill off and on.
+    skills_off: tuple = field(default_factory=lambda: tuple(s.strip() for s in _env("LAUNCHKIT_SKILLS_OFF", "").split(",") if s.strip()))
 
 
 settings = Settings()

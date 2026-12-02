@@ -185,7 +185,8 @@ def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws:
         *make_research_entries(model, settings, trace, write=(lambda: make_write_file(files, trace, message).fn) if files is not None else None, own_site=ws.rules.get("own_site", ""), guard=guard),
         *memory_entries(settings, lambda: memory_manager(settings, trace, model), user, namespace=ws.id),
     ]
-    catalogue = Catalogue(entries, load_skills(), trace, approve)
+    skills = {name: skill for name, skill in load_skills().items() if name not in settings.skills_off}
+    catalogue = Catalogue(entries, skills, trace, approve)
     leash = make_leash(replace(settings.limits, step_cap=10_000), trace)
     catalogue.leash = lambda name, fn, inputs: guard.hook(stop=False)(name, lambda **a: leash(name, fn, a), inputs)
     return catalogue

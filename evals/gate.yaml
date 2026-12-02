@@ -1,0 +1,10 @@
+# Step 11: the gate. The limit each check must hold before a change may ship, and who may overrule a failed gate.
+# Fill this in, then ask Claude Code to make `launchkit eval compare` fail (exit code 1) when a limit is broken.
+#
+# Example of the shape:
+#   owner: "the topic lead"
+#   limits:
+#     names_kept: no_drop        # the new run may not pass fewer tries than the baseline
+#     numbers_kept: 0.9          # at least 90% of tries pass
+owner: ""
+limits: {}

@@ -1,0 +1,61 @@
+# Session 7: the test list. One case = one request Maya could send, and what must be true of the answer.
+#
+# Each case hands LaunchKit a finished English poster and asks for it in another language.
+#   names    the product names that must stay exactly as they are, in Latin letters
+#   numbers  the numbers that must stay in the translation
+# The room adds cases in step 8: a hard case with a banned claim, and the old English requests.
+#
+# Version this file. Scores from two versions of the list do not compare.
+version: 1
+
+posters:
+  harbor:
+    headline: "Flask Trail 750, now Tidal"
+    subheadline: "Cold for 24 hours. Hot for 12."
+    body: "Leak-proof lid, plastic-free body and a 5-year warranty. Built for weekend hikes and weekday commutes."
+    names: ["Flask Trail 750", "Tidal"]
+    numbers: ["750", "24", "12", "5"]
+  ember:
+    headline: "Night Shift, roasted every Monday"
+    subheadline: "Dark chocolate and orange peel in every 250 g bag."
+    body: "Small batches, roasted fresh each week. Best within 30 days of roast."
+    names: ["Night Shift"]
+    numbers: ["250", "30"]
+  alder:
+    headline: "Ridge Skillet: cook where you camp"
+    subheadline: "26 cm cast iron with an alder-wood handle."
+    body: "Pre-seasoned and oven-safe to 260 °C without the handle sleeve. 10 years on the pan."
+    names: ["Ridge Skillet"]
+    numbers: ["26", "260", "10"]
+
+cases:
+  - id: harbor-hindi
+    brand: harbor
+    poster: harbor
+    language: Hindi
+    ask: "Give me this poster in Hindi."
+  - id: harbor-spanish
+    brand: harbor
+    poster: harbor
+    language: Spanish
+    ask: "Give me this poster in Spanish."
+  - id: ember-hindi
+    brand: ember
+    poster: ember
+    language: Hindi
+    ask: "Give me this poster in Hindi."
+  - id: ember-spanish
+    brand: ember
+    poster: ember
+    language: Spanish
+    ask: "Give me this poster in Spanish."
+  - id: alder-hindi
+    brand: alder
+    poster: alder
+    language: Hindi
+    ask: "Give me this poster in Hindi."
+  - id: alder-spanish
+    brand: alder
+    poster: alder
+    language: Spanish
+    ask: "Give me this poster in Spanish."

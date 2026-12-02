@@ -1,0 +1,13 @@
+# Step 6: the questions a judge model answers for every translated poster, for what code cannot decide.
+#
+# Write 1 to 3 questions. Each one:
+#   - is answered by yes or no, never by a score from 1 to 10
+#   - asks about one thing only
+#   - says which answer is a pass (pass_when)
+# The judge sees the English poster, the translated answer and the target language.
+#
+# Example of the shape (not a good question yet):
+#   - id: reads_well
+#     question: "Is the translation good?"
+#     pass_when: "yes"
+questions: []
