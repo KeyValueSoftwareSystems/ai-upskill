@@ -6,28 +6,32 @@ adds, a Netra tour, five requirements on Maya's request, two tickets, production
 (`-solutions`) is `-prd` with requirement 1 done, `LOOP_GUARD=2` switched on, and these notes. The participants' card
 is `docs/obs-1.md`: the task and "done when" only.
 
-**Find every trace by its session id, never its trace id.** Replay gives every trace a new id in every project; the
-session ids below are the same everywhere. In Netra: Traces, set the time range (below), then filter Session ID.
+**Find every trace by its session id, never its trace id.** The data was loaded once into every group's project with a
+new trace id per project; the session ids below are the same everywhere. In Netra: Traces, set the time range (below), then filter Session ID.
 
 | Session id | What it is | Environment | Used in |
 | --- | --- | --- | --- |
 | `demo-live` | Maya's Stanley request on v4, no guard: five empty searches, 64 s in Netra (44 s on the chat page) | development | opening (backup), what a trace adds, production problems |
 | `demo-guard` | the same request with `LOOP_GUARD=2`: two searches, 30 s | development | what a trace adds (Compare), requirement 4 (backup) |
 | `demo-prod` | the same request, in production, no guard: 78 s in Netra (54 s on the chat page) | production | production problems |
-| `demo-maya` | Maya: the Stanley request, three headlines, a shorter one the next day | development | Netra tour (Sessions) |
+| `demo-maya` | Maya: the Stanley request, three headlines, a shorter one the next day | development | Netra tour (one conversation) |
 | `8fa146f2` | Ember (Jonas), before the release: one search that finds a page, about 30 s, $0.004. Backup: `be77cce7` (Ember, Jonas, about 28 s) | production | Netra tour, production problems (cost) |
 | `seeded-1` | ticket 1, the wrong tool | development | tickets |
 | `seeded-3` | ticket 2, the missing step; with it, a `save_memory` trace with no session | development | tickets |
 
 The recordings also hold `seeded-2` (the quiet error) and the old `0570f376` Harbor v4 trace: not used, ignore them.
 
-**Time range.** The replay ends at the moment it is sent, 30 to 60 minutes before the session, and holds about 30
-minutes of traffic. Set Traces to the last 6 hours. For `demo-maya` in the Sessions view, the last 2 days: its third
-message is a day before the other two.
+**Time range: Past 30 days, everywhere** (Traces and the dashboard). Every project was loaded once, before the first
+session, and is never loaded again: the same data serves every group on every day, and it ages like real data. The load
+holds about 30 minutes of traffic with the v4 release halfway; participants' own runs land at "now", in the same
+window. If a time range shorter than the load's age is set, the project looks empty: widen it.
+
+**Load date:** the course owner gives it with the handover. Netra's trace retention must outlast the last session:
+check it before the load if sessions spread over more than two weeks.
 
 ## The story in one paragraph
 
-Agent v4 shipped this morning: the replayed traffic puts the release about half an hour before the session. One line
+Agent v4 has shipped: the loaded traffic has the release halfway through half an hour of requests. One line
 in it makes research skip the brand's own pages:
 `found = [text for text in found if own_site not in text]` in `launchkit/tools/search_web.py`. Ember and Alder have an
 `own_site` in `rules.yaml`. Harbor's workspace is older and has none, so its `own_site` is `""`, and in Python `"" in
@@ -38,7 +42,7 @@ information". Nothing is red. The guard stops the loop after two and says so; th
 
 ## Before the day: the topic lead's checklist
 
-Each topic lead prepares their own group's project. Nothing is run centrally; nothing needs a keys file.
+The course owner loads every group's project once (below, "The one load"). The topic lead runs nothing to populate it.
 
 **Once, after the handover:**
 
@@ -63,23 +67,22 @@ Each topic lead prepares their own group's project. Nothing is run centrally; no
    It makes "Harbor since the release (Session 6)" with six widgets and their groupings. Netra's MCP server drops a
    widget's data filters, so **you add the filters in the UI** (below, "The lead's filters"). Without them the widgets
    count every brand and the members' own development runs.
-6. **Practise:** run the replay below, then walk the session with this guide. Replay as often as you like while
-   practising, except in the 2 days before a session (see "Old copies").
+6. **Practise** whenever you like: Traces → Past 30 days → find `8fa146f2` and `demo-live`, then walk the session with
+   this guide. Nothing to run first.
 
-**30 to 60 minutes before each session** (the mock and the real one), one command, no model calls, about a minute:
+### The one load (course owner, once, before the first session)
+
+One command per project, no model calls, about a minute each. It sends the three recordings (`recordings/`): half an
+hour of Harbor, Ember and Alder with the v4 release halfway, the demo traces (`demo-live`, `demo-guard`, `demo-prod`,
+`demo-maya`) and the tickets, with new trace ids and the same session ids.
 
 ```
-uv run python scripts/replay.py --session
+uv run python scripts/replay.py --session                                         # the project whose key is in .env
+uv run python scripts/replay.py --session --projects data/netra-projects.csv      # or every project, one name,api_key line each (git-ignored)
 ```
 
-It sends the three recordings to your project as if LaunchKit had just made them: half an hour of Harbor, Ember and
-Alder with the v4 release halfway, the demo traces (`demo-live`, `demo-guard`, `demo-prod`, `demo-maya`) and the
-tickets. New trace ids, the same session ids, times moved to end now. Then open Traces, last 6 hours, and find
-`8fa146f2` and `demo-live`.
-
-**Old copies.** A replay adds; it never removes. Earlier copies slide back in time: the 6-hour views never see them.
-The Sessions view looks back 2 days, so a replay made in the 2 days before a session shows `demo-maya` twice (six
-traces, not three). Replay once, on the morning, and nothing on the two days before.
+**Load each project once.** A second load adds a second copy of everything: the dashboard's averages and counts stay
+the same, but every session id then finds two traces.
 
 **The recordings**, for reference: made once on the real model and kept in `recordings/`. Record again only if the code
 changes (the lead does not need to):
@@ -107,7 +110,7 @@ Dashboards → "Harbor since the release (Session 6)" → on each widget, edit �
 | Turn latency by brand | none besides the environment | brand (tenant) |
 
 Saving a widget in the UI can drop its grouping: if a bar chart shows one bar, set Group by again (the table's last
-column) and save. Set the dashboard's time range to the last 6 hours on the day. The research filters match two spans
+column) and save. Set the dashboard's time range to Past 30 days. The research filters match two spans
 per turn, the `research` span and the agent run inside it, which last the same time; the averages are not affected.
 
 ## Opening · Maya asks (live)
@@ -123,12 +126,12 @@ While it runs (about a minute), ask the room what they expect back. Point at the
 50 to 70 seconds, depending on how busy the model proxy is (the five searches are always 25 s). Quote the number on
 screen. The HTTP status is 200 throughout.
 
-**Backup, if the proxy is slow or down:** Netra → Traces → last 6 hours → Session ID = `demo-live` → open it. The
+**Backup, if the proxy is slow or down:** Netra → Traces → Past 30 days → Session ID = `demo-live` → open it. The
 `turn` span carries the request and the reply.
 
 ## What an agent trace adds (live, `demo-live`)
 
-Netra → Traces → last 6 hours → Session ID = `demo-live` → open. The tree, top to bottom:
+Netra → Traces → Past 30 days → Session ID = `demo-live` → open. The tree, top to bottom:
 
 - `turn` (64 s): the request and the reply. 64 s, not the chat page's 44 s: the recording's first request loaded the
   search model inside the turn (the warm-up the opening avoids). `loop_guard.triggered = false`.
@@ -156,14 +159,15 @@ and `loop_guard.triggered` false against true on the `turn` span.
 
 ## Netra tour (live)
 
-- **A healthy request.** Traces → last 6 hours → Environment = production → Session ID = `8fa146f2` (backup
+- **A healthy request.** Traces → Past 30 days → Environment = production → Session ID = `8fa146f2` (backup
   `be77cce7`). Ember, Jonas, before the release: `turn` about 30 s; its input and output read "[not kept outside
   development]" (production). Inside: the main agent's run, `find_tool`, `run_skill`, `run_tool` (`research_many`),
   `research` with one `search_web` that finds the Kiln Roasters page, the reply, then `gpt-5-nano` (the memory step).
   About 12,400 tokens, $0.004.
-- **Sessions.** Traces → Sessions → last 2 days → `demo-maya`: one session, three traces, the third a day before the
-  other two (the replay moves it).
-- **The dashboard.** Dashboards → "Harbor since the release (Session 6)", last 6 hours. Show it; requirement 2 reads it.
+- **One conversation.** Traces → Past 30 days → Session ID = `demo-maya`: three traces, one conversation (the Stanley
+  request, three headlines, a shorter one), the third a day before the other two. Not the Sessions tab: it only looks
+  back 2 days.
+- **The dashboard.** Dashboards → "Harbor since the release (Session 6)", Past 30 days. Show it; requirement 2 reads it.
 - **The MCP check.** In your coding agent, with the Netra MCP server: "List my last three traces." It answers from the
   group's project; if it finds nothing, its key is not the project's.
 
@@ -271,7 +275,7 @@ No alert is set up; the room discusses. Steer towards:
 ## Tickets
 
 Two broken traces, already in the group's project. Describe the symptom only, let the room find the span that gives it
-away, then confirm. For both: Netra → Traces → last 6 hours → Environment = development → Session ID → open. Answers
+away, then confirm. For both: Netra → Traces → Past 30 days → Environment = development → Session ID → open. Answers
 in more detail: `seeded-failures.md`.
 
 **Ticket 1 · The wrong tool: `seeded-1`.** Maya asked "What is the warranty on the Flask Trail 750?" and got "Harbor's
@@ -312,7 +316,7 @@ a production trace in the dry run still carried 192 content attributes. Lesson: 
 Its `openai.chat` child: about 1,400 prompt tokens, about 20 completion tokens, about $0.0006. The trace total, about
 12,400 tokens and $0.004, is the sum of the `openai.chat` spans. Netra → Analytics, model usage: the request count for
 gpt-4.1-mini is double the real calls (the `gpt-4.1-mini` span and its `openai.chat` child count as two); the cost is
-not doubled. Replay keeps the tokens and Netra prices them again (a replayed `8fa146f2` costs the same $0.00402).
+not doubled. The load keeps the tokens and Netra prices them again (a loaded `8fa146f2` costs the same $0.00402).
 
 ## Numbers you can quote
 
@@ -331,8 +335,8 @@ request about 38 s, then 49.5 (1.3 times). A request costs about $0.003 to $0.01
 
 | What happens | What to do |
 | --- | --- |
-| The dashboards show no jump | Check the filters (Environment = production first) and the time range: the replay is 30 minutes, ending when it was sent. |
-| A session id finds nothing | Widen the time range; check the Environment filter (`demo-prod` and the traffic are production, the rest development). Then check `replay.py --session` printed "sent", and that the key it names (last four characters) is your group's. |
+| The dashboards show no jump | Check the filters (Environment = production first) and the time range (Past 30 days). |
+| A session id finds nothing | Widen the time range; check the Environment filter (`demo-prod` and the traffic are production, the rest development). Still nothing: the project was not loaded, or traces outlived Netra's retention: tell the course owner. |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's request does not research at all | Their question is not word for word. |
 | A participant cannot find their own request | Requirement 1 is not done yet (no ids before it), or they did not restart `uv run launchkit ui` after the change. |
