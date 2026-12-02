@@ -337,8 +337,8 @@ tool. Please arrive already knowing the following.
 - **Cost and tokens sit on the lowest model span.** In LaunchKit's traces that is `openai.chat`; its parent span,
   named after the model, shows $0, so nothing is counted twice.
 - **The Netra MCP server** lets a coding agent query traces: search them, open one, read a session. The hands-on uses
-  it from Claude Code (recommended and tested; Cursor is untested for large traces) when the group's driver has no
-  Netra login. Evaluations, simulation and red teaming are outside this session.
+  it from Claude Code (recommended and tested; Cursor is untested for large traces): members have no Netra UI access,
+  so the MCP is how you look at traces yourself. Evaluations, simulation and red teaming are outside this session.
 
 **Read:** [Netra docs](https://docs.getnetra.ai/netra) · [traces](https://docs.getnetra.ai/Observability/Traces/overview.md)
 · [comparing traces](https://docs.getnetra.ai/Tutorials/comparing-traces) ·
@@ -368,9 +368,10 @@ Alder say theirs are fine.
 4. **Make it fail well:** design a guard, switch on LaunchKit's (`LOOP_GUARD=2`), and compare the two runs.
 5. **Know before Maya does:** what would you alert on? A discussion.
 
-**How groups work.** One driver per group, and the group reasons together. The driver works in the Netra UI if they
-have a login, or asks their coding agent through the Netra MCP server, with **this repository open in the same
-window**. Claude Code is recommended; Cursor is untested with large traces. An agent question takes 30 to 75 seconds.
+**How groups work.** Your topic lead drives, in the Netra UI on the shared screen, and the group reasons together.
+Members have no Netra UI access: to look at traces yourself, for example your own request in requirement 1, ask your
+coding agent through the Netra MCP server, with **this repository open in the same window**. Claude Code is
+recommended; Cursor is untested with large traces. An agent question takes 30 to 75 seconds.
 The card is `docs/obs-1.md` on the branch: each requirement's task and "done when", no steps.
 
 ## 14 · Before the session: set up
