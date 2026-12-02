@@ -3,9 +3,10 @@
     uv run python scripts/demo_traces.py                                            # records data/demo-spans.jsonl
     uv run python scripts/replay.py data/demo-spans.jsonl --projects data/netra-projects.csv
 
-Three sessions, all Maya at Harbor on agent v4, found by session id (replay gives every trace a new id):
+Four sessions, all Maya at Harbor on agent v4, found by session id (replay gives every trace a new id):
 
-    demo-live   development  Maya's Owala request: the backup for the live opening, and the span where the model picks a tool
+    demo-live   development  Maya's Stanley request: the backup for the live opening, and the span where the model picks a tool
+    demo-guard  development  the same request with LOOP_GUARD=2: compared with demo-live, what the guard changes
     demo-prod   production   the same request: side by side with demo-live, what production keeps and hides
     demo-maya   development  three messages in one conversation, the third a day earlier: the Sessions view
 
@@ -39,31 +40,33 @@ from launchkit.brands.request import Request  # noqa: E402
 from launchkit.settings import settings  # noqa: E402
 from scripts.replay import record_to  # noqa: E402
 
-OWALA = "What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying."
-SESSIONS = {
+STANLEY = "What is Stanley doing for its bottle launch this season? I want their message, their channels, and what we should avoid copying."
+SESSIONS = {  # session, its messages, LOOP_GUARD
     "development": [
-        ("demo-live", [OWALA]),
-        ("demo-maya", [OWALA, "Then write three headlines for the Tidal bottle, in our voice.", "Make the second headline shorter: five words at most."]),
+        ("demo-live", [STANLEY], 0),
+        ("demo-guard", [STANLEY], 2),
+        ("demo-maya", [STANLEY, "Then write three headlines for the Tidal bottle, in our voice.", "Make the second headline shorter: five words at most."], 0),
     ],
-    "production": [("demo-prod", [OWALA])],
+    "production": [("demo-prod", [STANLEY], 0)],
 }
 DAY_NS = 24 * 3600 * 10**9
 
 
 def run(env: str) -> int:
-    s = replace(settings, agent_version="v4", search="saved", search_delay=5.0, board="local", image_mode="fake", loop_guard=0)
+    base = replace(settings, agent_version="v4", search="saved", search_delay=5.0, board="local", image_mode="fake")
     observability.setup()
     record_to(args.record)
     failed = 0
     try:
-        for session, messages in SESSIONS[env]:
+        for session, messages, guard in SESSIONS[env]:
+            s = replace(base, loop_guard=guard)
             for text in messages:
                 try:
                     result = run_main(Request(workspace_id="harbor", user_id="maya", session_id=session, text=text), settings=s, approve=lambda *a: True)
-                    print(f"  {env:<11} {session:<9} {result.seconds:5.1f}s  {len(result.trace.tool_calls('search_web'))} searches  {text[:50]}")
+                    print(f"  {env:<11} {session:<10} {result.seconds:5.1f}s  {len(result.trace.tool_calls('search_web'))} searches  {text[:50]}")
                 except Exception as error:
                     failed += 1
-                    print(f"  {env:<11} {session:<9} FAILED {type(error).__name__}: {error}")
+                    print(f"  {env:<11} {session:<10} FAILED {type(error).__name__}: {error}")
     finally:
         Netra.shutdown()
     return 1 if failed else 0
@@ -99,7 +102,7 @@ def main() -> int:
         print(f"A turn failed: {args.record} is incomplete. Check the VPN and record again.")
         return 1
     third_message_a_day_earlier(args.record)
-    print(f"Recorded {args.record}: demo-live, demo-maya (third message a day earlier), demo-prod")
+    print(f"Recorded {args.record}: demo-live, demo-guard, demo-maya (third message a day earlier), demo-prod")
     return 0
 
 

@@ -1,11 +1,12 @@
 """Session 6's checks: the loop guard, and the tracing it is seen through. Offline, with the scripted model fake:retry.
 
     uv run pytest checks/test_obs.py          or: uv run launchkit check obs
+    uv run launchkit check obs-enrich         requirement 1 only: the request's ids on every span, search.pages_found
 
 Maya asks about Owala's launch. On v3 the first search finds pages. On v4 every Harbor search comes back empty, and the
 research agent searches again with other words, as its instructions say, five times. With LOOP_GUARD=2 the guard stops
-it after two, records loop_guard_triggered, and Maya gets an honest answer. The guard is off on -prd, so its check
-fails there and passes on -solutions; every other check passes on both.
+it after two, records loop_guard_triggered, and Maya gets an honest answer. On -prd the guard is off and requirement 1
+is still to do, so those checks fail there and pass on -solutions; every other check passes on both.
 
 The spans are read from an exporter in memory: nothing is sent to Netra.
 """
@@ -98,6 +99,7 @@ def test_main_agent_search_is_guarded(settings):
     assert len(trace.tool_calls("search_web")) == 2
 
 
+@pytest.mark.enrich
 def test_one_trace_with_ids_and_versions(turn):
     """One trace per turn: the request and reply on its top span, the research agent's spans inside it, and every span carries the conversation, user, brand and versions"""
     result, top, finished = turn(version="v3")
@@ -110,6 +112,15 @@ def test_one_trace_with_ids_and_versions(turn):
         got = {key: span.attributes.get(key) for key in want}
         assert got == want, f"{span.name}: {got}"
         assert span.attributes.get("prompt_version"), f"{span.name} has no prompt_version"
+
+
+@pytest.mark.enrich
+def test_every_search_says_how_many_pages(turn):
+    """Every search_web span says what it found: search.pages_found is 2 on Harbor's one v3 search and 0 on each of its five v4 searches"""
+    for version, want in (("v3", [2]), ("v4", [0] * 5)):
+        _, _, finished = turn(version=version)
+        got = [span.attributes.get("search.pages_found") for span in finished if span.name == "search_web"]
+        assert got == want, f"{version}: search.pages_found on the search_web spans is {got}, want {want}"
 
 
 def test_redacted_outside_development(tmp_path):
@@ -132,7 +143,7 @@ def test_redacted_outside_development(tmp_path):
     searches = [span for span in sent if span["name"] == "search_web"]
     assert searches and all(span["attributes"].get("output") not in (None, observability.HIDDEN) for span in searches), "the search results were hidden"
     assert observability.TEST_SECRET not in json.dumps(sent), "the test key reached the exporter"
-    kept = [span for span in sent if span["attributes"].get("gen_ai.request.model") and span["attributes"].get("netra.tenant_id") == "harbor"]
+    kept = [span for span in sent if span["attributes"].get("gen_ai.request.model") and span["attributes"].get("agent_version") == "v3"]
     assert kept, "the model calls lost the attributes that are not content"
 
 

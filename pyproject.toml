@@ -73,4 +73,5 @@ markers = [
     "stretch: Session 4, optional stretch after build 2: an edit that refuses when the file moved on",
     "sandbox: Session 5 (test_run.py), the hands-on: the agent's code runs in an OpenSandbox sandbox, with limits",
     "ready: Session 5 (test_run.py): the ready-made code tool, jobs, Stop and resume",
+    "enrich: Session 6 (test_obs.py), requirement 1: each request's ids on every span, and what each search found",
 ]

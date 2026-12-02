@@ -1,10 +1,8 @@
 # Card · Harbor is slow since this morning's release
 
-One problem, a retry loop, five steps. Nothing to build: read, ask, switch.
-
-Your topic lead shares the dashboards. You look at traces through your coding agent, Claude Code or Cursor, with the
-Netra MCP server connected and this repo open in the same window. Each step below gives the question to ask it; put
-it in your own words if you like.
+Five requirements and two tickets, all worked live in Netra. Each one says what has to be true, not how: work it out
+with your group, Netra, and your coding agent (Claude Code or Cursor, with the Netra MCP server connected and this repo
+open in the same window). Your topic lead has the answers.
 
 ## Before you start
 
@@ -13,63 +11,58 @@ uv run python -m launchkit.check_setup --netra   # key, endpoint, one span reach
 uv run launchkit ui                              # the chat page
 ```
 
-Check your agent can see the project: "Using Netra, list the five most recent traces in production."
+Maya's question, sent as Maya at Harbor, word for word:
 
-## 1 · The dashboards (the lead's screen)
+> What is Stanley doing for its bottle launch this season? I want their message, their channels, and what we should avoid copying.
 
-Production only. Harbor against Ember and Alder, before and after the release (`agent_version` v3, then v4):
-searches per request, the research span's latency, the turn's latency.
+## Requirement 1 · Make the request explainable
 
-> In production, how many search_web calls does a Harbor turn make on average on agent_version v3, and on v4? Use
-> research.searches on the turn span (the root span named turn). And Ember's?
+Support must be able to find any customer's request and see what each search found. Make LaunchKit's traces do that,
+then send Maya's question again.
 
-## 2 · One trace, and a question
+**Done when**
+- In Netra, you can filter the traces down to your own request by user and brand.
+- Every `search_web` span in it shows `search.pages_found`.
+- `uv run launchkit check obs-enrich` passes.
 
-The lead opens a Harbor v4 production trace on screen: five `search_web` calls, each "No pages found". The request,
-prompts and replies are redacted; the searches, their results, the count and the timing are not.
+## Requirement 2 · Who else is affected?
 
-> Why is Harbor slow since the v4 release? Compare Harbor's production traces on agent_version v3 and v4.
+Harbor says LaunchKit is slow since the release. Is it only Harbor? Use your group's dashboard (production only).
 
-> Every Harbor search_web call on v4 returns "No pages found" and Ember's and Alder's don't. What in this repo could do that?
+**Done when** you can say which brands changed at the release and by how much (the research step's time, searches per
+request), and which did not.
 
-## 3 · Your own trace
+## Requirement 3 · Find the cause
 
-Sign in as Maya at Harbor and send, word for word:
+Why are Harbor's searches empty since v4? Ask your coding agent, through the Netra MCP server, with the repo open.
 
-> What is Owala doing for its bottle launch this season? I want their message, channels and what to avoid copying.
+**Done when** you can name the line in the repo that causes it, and why it hits Harbor and not the other brands.
 
-Then:
+## Requirement 4 · Make it fail well
 
-> Find my latest trace: the session id contains <your name>. How many search_web calls did it make, what did each one
-> return, how long did the turn take, and what was the final answer?
+The cause will take time to fix. Until then, Maya should not wait a minute for an answer that hides a broken tool.
+Design a guard as a group, then switch on the one LaunchKit has, send Maya's question again, and compare the two runs.
 
-## 4 · The guard
+**Done when**
+- Maya gets an honest answer, sooner.
+- The trace shows that the guard fired and how many searches ran.
+- You can show the difference between your run without the guard and your run with it.
 
-Set `LOOP_GUARD=2` in `.env`, stop and start `uv run launchkit ui`, and send the same request. Then:
+## Requirement 5 · Know before Maya does (discussion)
 
-> Compare my last two traces: search_web calls, turn latency, the research span's latency, the final answer, and
-> loop_guard.triggered.
+No alert told anyone before Maya did.
 
-Two searches, not five; about 30 seconds, not 54; and an answer that says it found nothing.
+**Done when** your group has chosen the signal and the threshold that would have warned you, and what would still tell
+you the tool is broken once the guard hides the slowness.
 
-`uv run launchkit check obs` checks the guard offline: red until `LOOP_GUARD=2`.
+## Ticket 1 · The wrong tool (session `seeded-1`)
 
-## 5 · What would you alert on? (discussion)
+> "I asked for the Flask Trail 750's warranty and got two years, 'from what the web says'. Our warranty is five years."
 
-> Which of my traces have loop_guard.triggered = true? Show loop_guard.attempts and research.searches on the turn span,
-> and the loop_guard_triggered event.
+**Done when** you can point to the span that gives it away, say why the agent did this, and say what would fix it.
 
-Then the room discusses, with the questions in `TICKETS.md`, step 5: which signal should have warned you before Maya
-did, and what still tells you the tool is broken once the guard hides the slowness. No alert is set up today.
+## Ticket 2 · The missing step (session `seeded-3`)
 
-## If your agent gets lost
+> "Maya told LaunchKit 'Remember: Maya prefers navy.' Support can't see whether it was saved: the trace stops at the turn."
 
-- Name the fields: `session_id`, `tenant_id` (the brand), `environment`, and metadata `agent_version`,
-  `research.searches`, `loop_guard.triggered`.
-- Give it a time range: "in the last hour".
-- Ask for a trace by id: the lead can read one off their screen.
-
-## What this card does not do
-
-It does not fix the release. The guard stops the loop and tells Maya the truth; Harbor's searches are still empty until
-someone reverts the line in `launchkit/tools/search_web.py`. That is the next ticket, not this one.
+**Done when** you can find the step that is missing from the trace, say why it is not there, and say what would fix it.
