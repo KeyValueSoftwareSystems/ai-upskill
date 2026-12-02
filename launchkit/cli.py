@@ -229,7 +229,7 @@ def cmd_check(args):
         names = ["files"]
     elif args.step == "run" or args.step in RUN_STAGES:
         names = ["run"]
-    elif args.step == "obs":
+    elif args.step in ("obs", "obs-enrich"):
         names = ["obs"]
     else:
         names = [args.step if args.step in extra + RAG_STEPS + TOOLS_STEPS + ORCH_STEPS + MEM_STEPS else f"step{args.step}"]
@@ -239,6 +239,8 @@ def cmd_check(args):
         command += ["-m", args.step]
     if args.step in RUN_STAGES:
         command += ["-m", args.step]
+    if args.step == "obs-enrich":
+        command += ["-m", "enrich"]
     proc = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     for line in proc.stdout.splitlines():
         if line.startswith("SKIP"):
@@ -382,8 +384,8 @@ def main(argv=None):
     explain.add_argument("--show", action="store_true", help="print the system message as sent")
     explain.set_defaults(func=cmd_explain)
 
-    check = sub.add_parser("check", help="prove a step with the fakes: check 0..4 or all; retrieval: check rag1.. or rag; orchestration: check orch0.. or orch; files: check stage1..3 or files; runtime: check sandbox, ready or run; observability: check obs")
-    check.add_argument("step", choices=["0", "1", "2", "3", "4", "onboard", "setup", "all", *RAG_STEPS, "rag", *TOOLS_STEPS, *ORCH_STEPS, "orch", *MEM_STEPS, "mem", *FILES_STAGES, "files", *RUN_STAGES, "run", "obs"])
+    check = sub.add_parser("check", help="prove a step with the fakes: check 0..4 or all; retrieval: check rag1.. or rag; orchestration: check orch0.. or orch; files: check stage1..3 or files; runtime: check sandbox, ready or run; observability: check obs, or obs-enrich for requirement 1")
+    check.add_argument("step", choices=["0", "1", "2", "3", "4", "onboard", "setup", "all", *RAG_STEPS, "rag", *TOOLS_STEPS, *ORCH_STEPS, "orch", *MEM_STEPS, "mem", *FILES_STAGES, "files", *RUN_STAGES, "run", "obs", "obs-enrich"])
     check.set_defaults(func=cmd_check)
 
     memory = sub.add_parser("memory", help="long-term memory: reset it to the checked-in snapshot, or show what is stored for a person")

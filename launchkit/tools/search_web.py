@@ -63,6 +63,7 @@ def make_saved_search(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(T
         found = [text for score, text in scored[:top] if score > 0]
         if own_site is not None and settings.agent_version != "v3":
             found = [text for text in found if own_site not in text]  # v4: research skips the brand's own pages
+        # TODO requirement 1: on this search's span, how many pages came back, as the attribute search.pages_found.
         return "\n\n---\n\n".join(found) if found else f"No pages found for {query}. Try different words."
 
     return search_web
