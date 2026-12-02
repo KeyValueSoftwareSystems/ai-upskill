@@ -415,6 +415,7 @@ request about 38 s, then 49.5 (1.3 times). A request costs about $0.003 to $0.01
 | --- | --- |
 | The dashboards show no jump | Check the filters (Environment = production first) and the time range (Past 30 days). |
 | A session id finds nothing | Widen the time range; check the Environment filter (`demo-prod` and the traffic are production, the rest development). Still nothing: the project was not loaded, or traces outlived Netra's retention: tell the course owner. |
+| `demo-live`, `demo-prod` or `demo-maya` finds two copies (Groups 6 and 9) | Their leads loaded the earlier recording before the final load: the older copies ask about Owala. Open the Stanley one (the newer). |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
 | A participant's request does not research at all | Their question is not word for word. |
 | A participant cannot find their own request | Requirement 1 is not done yet (no ids before it), or they did not restart `uv run launchkit ui` after the change. |
