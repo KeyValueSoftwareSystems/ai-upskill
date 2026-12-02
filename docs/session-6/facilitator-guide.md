@@ -30,9 +30,8 @@ window. If a time range shorter than the load's age is set, the project looks em
 **Always "Past 30 days", never "Last month"**, in the UI and in every question to an agent. One Netra MCP tool
 (`netra_get_trace_filter_values`) refuses a range longer than 30 days, and "last month" makes agents ask for 31.
 
-**Load date:** the course owner gives it with the handover. Netra keeps traces for 90 days; "Past 30 days" reaches back
-30. A group whose session is more than 30 days after the load gets its project loaded again (one command, "The one
-load").
+**Load date:** the course owner gives it with the handover. Every group's session is within a week of it, well inside
+"Past 30 days" (Netra keeps traces for 90 days).
 
 ## How the hands-on runs: one driver per group
 
