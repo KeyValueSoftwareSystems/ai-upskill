@@ -7,7 +7,6 @@ What is set up here, and why:
   1. The instruments that see the model calls. The calls go through KeyValue's LiteLLM proxy, but the openai client
      makes them, so OPENAI sees them; LITELLM sees nothing. THREADING carries the turn into the research agents' threads.
   2. Who the turn is for: conversation, user and brand (tenant) come from the signed-in request, never from the model.
-     Requirement 1: still to do, in turn() below.
   3. Which prompt and which build answered: prompt_version and agent_version on every span.
   4. Content by environment: kept in development, where it is test data. Everywhere else, what the customer typed and
      what the model wrote are redacted; what went into and came out of the tools stays, so a trace can still be debugged.
@@ -105,8 +104,9 @@ def turn(req, settings):
     """One turn, one trace: everything the turn does nests under this span."""
     setup()
     with Netra.start_span("turn") as span:
-        # TODO requirement 1: the session, user and brand (tenant) ids, from req (the signed-in request), never from the
-        # model. Netra has a setter for each; a participant's session and user ids go through _named().
+        Netra.set_session_id(_named(req.session_id, settings))
+        Netra.set_user_id(_named(req.user_id, settings))
+        Netra.set_tenant_id(req.workspace_id)
         Netra.set_input(req.text)  # the request, as Maya typed it; redacted outside development
         carried = context.get_current()
         for key, value in {"prompt_version": settings.prompt_version, "agent_version": settings.agent_version}.items():

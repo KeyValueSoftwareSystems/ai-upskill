@@ -7,6 +7,7 @@ import re
 import time
 
 import httpx
+from opentelemetry import trace as otel
 
 from launchkit.settings import ROOT
 from launchkit.tools.catalogue import Entry
@@ -47,6 +48,7 @@ def make_tavily_search(settings, top: int = 2):
         except httpx.HTTPError as error:
             return f"Search failed for {query}: {error}"
         pages = [f"# {r['title']}\nAddress: {r['url']}\n\n{(r.get('raw_content') or r['content'])[:PAGE_CHARS]}" for r in reply.json()["results"]]
+        otel.get_current_span().set_attribute("search.pages_found", len(pages))
         return "\n\n---\n\n".join(pages) if pages else f"No pages found for {query}. Try different words."
 
     return search_web
@@ -63,7 +65,7 @@ def make_saved_search(settings, pages_dir=PAGES_DIR, top: int = 2, extra_dirs=(T
         found = [text for score, text in scored[:top] if score > 0]
         if own_site is not None and settings.agent_version != "v3":
             found = [text for text in found if own_site not in text]  # v4: research skips the brand's own pages
-        # TODO requirement 1: on this search's span, how many pages came back, as the attribute search.pages_found.
+        otel.get_current_span().set_attribute("search.pages_found", len(found))
         return "\n\n---\n\n".join(found) if found else f"No pages found for {query}. Try different words."
 
     return search_web
