@@ -337,7 +337,8 @@ tool. Please arrive already knowing the following.
 - **Cost and tokens sit on the lowest model span.** In LaunchKit's traces that is `openai.chat`; its parent span,
   named after the model, shows $0, so nothing is counted twice.
 - **The Netra MCP server** lets a coding agent query traces: search them, open one, read a session. The hands-on uses
-  it from Claude Code or Cursor, whichever you use. Evaluations, simulation and red teaming are outside this session.
+  it from Claude Code (recommended and tested; Cursor is untested for large traces) when the group's driver has no
+  Netra login. Evaluations, simulation and red teaming are outside this session.
 
 **Read:** [Netra docs](https://docs.getnetra.ai/netra) · [traces](https://docs.getnetra.ai/Observability/Traces/overview.md)
 · [comparing traces](https://docs.getnetra.ai/Tutorials/comparing-traces) ·
@@ -423,7 +424,13 @@ claude mcp list          # netra: connected
 This stores the key in your own Claude Code settings, not in the repository. Start a new Claude Code session in the
 repository afterwards.
 
-**Cursor**: create or edit `~/.cursor/mcp.json` in your home folder (it then works in every project, and the key stays
+**If Claude Code asks to read a saved tool result, allow it.** A whole trace is larger than Claude Code shows inline,
+so it saves the answer to a file and reads it from there (with Read, or Bash and `jq`). Refuse and the agent cannot see
+the spans. No setting changes this: leave `MAX_MCP_OUTPUT_TOKENS` alone. Claude Code is the recommended client: the
+session's questions were tested in it.
+
+**Cursor** (untested for large traces: how Cursor handles a whole trace, about 250,000 characters, has not been
+checked; use Claude Code if you can): create or edit `~/.cursor/mcp.json` in your home folder (it then works in every project, and the key stays
 out of the repository):
 
 ```json

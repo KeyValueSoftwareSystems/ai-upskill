@@ -1,8 +1,17 @@
-# Card · Harbor is slow since this morning's release
+# Card · Harbor is slow since the v4 release
 
-Five requirements and two tickets, all worked live in Netra. Each one says what has to be true, not how: work it out
-with your group, Netra, and your coding agent (Claude Code or Cursor, with the Netra MCP server connected and this repo
-open in the same window). Your topic lead has the answers.
+Five requirements and two tickets, worked live in Netra. Each one says what has to be true, not how: the group works
+it out together. Your topic lead has the answers.
+
+**One driver per group.** The driver works in Netra, the group reasons together:
+
+- **In Netra:** the Netra UI if the driver has a login, or the driver's coding agent through the Netra MCP server, with
+  this repo open in the same window. **Claude Code is recommended**: every question here was tested in it. Cursor is
+  untested for large traces.
+- **If Claude Code asks to read a saved tool result, allow it.** A whole trace is too large to show inline, so Claude
+  Code saves it to a file and reads it from there.
+- **Time range: Past 30 days**, in the UI and in every question to the agent. Not "Last month".
+- An agent question takes 30 to 75 seconds. Ask one clear question at a time.
 
 ## Before you start
 
@@ -20,49 +29,51 @@ Maya's question, sent as Maya at Harbor, word for word:
 Support must be able to find any customer's request and see what each search found. Make LaunchKit's traces do that,
 then send Maya's question again.
 
-**Done when**
-- In Netra, you can filter the traces down to your own request by user and brand.
-- Every `search_web` span in it shows `search.pages_found`.
-- `uv run launchkit check obs-enrich` passes.
+**Done when** you can show, in Netra:
+- your request, found by filtering on user and brand alone;
+- each of its `search_web` spans, with the attribute `search.pages_found` and its value;
+
+and `uv run launchkit check obs-enrich` passes.
 
 ## Requirement 2 · Who else is affected?
 
-Harbor says LaunchKit is slow since the release. Is it only Harbor? Use your group's dashboard (production only).
+Harbor says LaunchKit is slow since the release. Is it only Harbor? Production only.
 
-**Done when** you can say which brands changed at the release and by how much (the research step's time, searches per
-request), and which did not.
+**Done when** you can show the numbers before and after v4, for Harbor, Ember and Alder: the research step's time and
+the searches per request. Say which brands changed and which did not.
 
 ## Requirement 3 · Find the cause
 
-Why are Harbor's searches empty since v4? Ask your coding agent, through the Netra MCP server, with the repo open.
+Why are Harbor's searches empty since v4? Use the traces and the repo.
 
-**Done when** you can name the line in the repo that causes it, and why it hits Harbor and not the other brands.
+**Done when** you can show the trace evidence (what Harbor's searches return on v4, against another brand's) and the
+line in the repo that causes it, and explain why it hits Harbor only.
 
 ## Requirement 4 · Make it fail well
 
 The cause will take time to fix. Until then, Maya should not wait a minute for an answer that hides a broken tool.
 Design a guard as a group, then switch on the one LaunchKit has, send Maya's question again, and compare the two runs.
 
-**Done when**
-- Maya gets an honest answer, sooner.
-- The trace shows that the guard fired and how many searches ran.
-- You can show the difference between your run without the guard and your run with it.
+**Done when** you can show your run without the guard next to your run with it: the number of searches, the total time,
+the span where the guard stopped, and the attributes on the `turn` span that prove it fired. Maya's reply is honest.
 
 ## Requirement 5 · Know before Maya does (discussion)
 
 No alert told anyone before Maya did.
 
-**Done when** your group has chosen the signal and the threshold that would have warned you, and what would still tell
-you the tool is broken once the guard hides the slowness.
+**Done when** your group has chosen a signal and a threshold, and can show the numbers from Netra that say it would have
+fired after the release and stayed quiet before it. Then: what still tells you the tool is broken once the guard hides
+the slowness?
 
 ## Ticket 1 · The wrong tool (session `seeded-1`)
 
 > "I asked for the Flask Trail 750's warranty and got two years, 'from what the web says'. Our warranty is five years."
 
-**Done when** you can point to the span that gives it away, say why the agent did this, and say what would fix it.
+**Done when** you can show the span and the attributes that prove why the agent did this, and say what would fix it.
 
 ## Ticket 2 · The missing step (session `seeded-3`)
 
 > "Maya told LaunchKit 'Remember: Maya prefers navy.' Support can't see whether it was saved: the trace stops at the turn."
 
-**Done when** you can find the step that is missing from the trace, say why it is not there, and say what would fix it.
+**Done when** you can show where the memory write went (the span, and what it is missing), explain why it is not in the
+turn's trace, and say what would fix it.

@@ -69,7 +69,11 @@ claude mcp add netra --transport http https://api.demo.getnetra.ai/mcp --header 
 claude mcp list                                  # netra: connected
 ```
 
-Cursor: add this to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` in this repo, then restart Cursor and
+If Claude Code asks to read a saved tool result, allow it: a whole trace is too large to show inline, so Claude Code
+saves it to a file and reads it from there. Don't change `MAX_MCP_OUTPUT_TOKENS`; it does not help. Claude Code is the
+recommended client for Session 6.
+
+Cursor (untested for large traces; use Claude Code if you can): add this to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` in this repo, then restart Cursor and
 check Settings → MCP shows netra with its tools:
 
 ```json
