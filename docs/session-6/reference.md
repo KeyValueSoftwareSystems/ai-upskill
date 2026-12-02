@@ -262,11 +262,11 @@ Groups 6 and 9 also hold an earlier copy of the demo traces, about Owala: demo-l
 
 - Claude Code or Cursor with the Netra MCP connected (set up from the pre-read).
 
-- A Netra UI login, if possible. Without one, a member does requirement 1 through their coding agent and follows requirement 2 on the lead’s screen.
+- No Netra UI login: only topic leads have one. Members check their own request (requirement 1) through their coding agent and follow the rest on the lead’s screen.
 
-### How groups work: the UI or the coding agent
+### How groups work: the lead drives
 
-- One driver per group. With a Netra login they work in the UI; without one they ask their coding agent, which reaches Netra through the MCP. The group reasons together; the lead shows the UI view on the big screen at each debrief.
+- The topic lead drives, in the Netra UI on the shared screen; only leads have Netra UI access. The group reasons together and tells the lead where to look. Members who want to look themselves ask their coding agent, which reaches Netra through the MCP.
 
 - Claude Code is recommended. Cursor hasn’t been tested with large traces.
 
@@ -296,11 +296,11 @@ Always “Past 30 days”, never “Last month”, in the UI and in every questi
 
 ### Cost of agent questions (tested on Opus 5.5)
 
-Requirement 1: about 30 s, $0.43. Requirement 2: about 70–75 s, $0.67–0.69 per question. Requirement 3: 45 s, $0.67. Requirement 4: 40 s, $0.49. Requirement 5: 35 s, $0.47. Ticket 1: 30 s, $0.47. Ticket 2: 35 s, $0.49. Production check: 55 s, $0.62. That is roughly $5 per group if a driver asks each once; a smaller model is cheaper.
+Requirement 1: about 30 s, $0.43. Requirement 2: about 70–75 s, $0.67–0.69 per question. Requirement 3: 45 s, $0.67. Requirement 4: 40 s, $0.49. Requirement 5: 35 s, $0.47. Ticket 1: 30 s, $0.47. Ticket 2: 35 s, $0.49. Production check: 55 s, $0.62. That is roughly $5 per group if one member asks each once; a smaller model is cheaper.
 
 ### Open risks (check before the first session)
 
-- Whether every member has a Netra UI login.
+- Every member's Claude Code reaches the Netra MCP (check_setup --netra passes).
 
 ### If something goes wrong
 

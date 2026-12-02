@@ -33,11 +33,12 @@ window. If a time range shorter than the load's age is set, the project looks em
 **Load date:** the course owner gives it with the handover. Every group's session is within a week of it, well inside
 "Past 30 days" (Netra keeps traces for 90 days).
 
-## How the hands-on runs: one driver per group
+## How the hands-on runs: the lead drives
 
-In each group one person drives and the group reasons together. The driver works **in the Netra UI** if they have a
-login, or **through Claude Code with the Netra MCP server**, with the repo open in the same window. Claude Code is the
-recommended client: every prompt below was tested in it (Claude Code 2.1.333, default settings, a clean `-prd` checkout,
+**You drive**, in the Netra UI on the shared screen; the group reasons together and tells you where to look. Only
+topic leads have Netra UI access. Members look at traces themselves, when they need to, **through Claude Code with the
+Netra MCP server**, with the repo open in the same window: their own request in requirement 1, a point they want to
+check, or the cause in requirement 3. Claude Code is the recommended client: every prompt below was tested in it (Claude Code 2.1.333, default settings, a clean `-prd` checkout,
 so the agent could not read these answers). Cursor is untested for large traces.
 
 - **A question takes 30 to 75 seconds** and costs about $0.40 to $0.70 (measured on Opus 5.5; less on a smaller model).
@@ -261,8 +262,8 @@ Ember's 24 → 16 as "Ember got faster".
 
 ## Requirement 3 · Find the cause
 
-The driver asks Claude Code, with the Netra MCP server **and this repo open in the same window**, why Harbor's
-searches are empty since v4 and which line causes it.
+Members ask Claude Code, with the Netra MCP server **and this repo open in the same window**, why Harbor's searches are
+empty since v4 and which line causes it; you show the evidence in the UI.
 
 **Agent prompt (tested):** "In Netra's production traces, every Harbor search_web call on agent_version v4 returns 'No
 pages found', and Ember's and Alder's don't. Using the traces and this repo, which line causes it, and why only
