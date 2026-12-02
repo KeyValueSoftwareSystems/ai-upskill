@@ -30,12 +30,12 @@ Each branch contains the previous branch's solution. Fall behind, check out the 
 
 ## Session 6
 
-Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool. Each group has its own Netra project: the topic
-lead has its dashboards, and everyone in the group sends to it with the group's key and looks at traces through the
-Netra MCP server in Claude Code or Cursor. Harbor
-says LaunchKit has been slow since this morning's release; the room finds out why from the traces, sees it with its own
-request, and switches on the loop guard. Nothing is built: read `TICKETS.md`, write your decisions in `DECISIONS.md`,
-and see what is already built in `READY-MADE.md`. The card is `docs/obs-1.md`.
+Every turn is a trace in Netra (getnetra.ai), an OpenTelemetry tool. Each group has its own Netra project, already
+loaded with the session's recorded traffic. Everyone in the group sends to it with the group's key; each group has one
+driver, who works in the Netra UI or through the Netra MCP server in Claude Code. Harbor says LaunchKit has been slow
+since the v4 release; the group works it out as five requirements and two tickets. Requirement 1 is code: two TODOs, in
+`launchkit/observability.py` and `launchkit/tools/search_web.py`, checked by `uv run launchkit check obs-enrich`. The
+card is `docs/obs-1.md`; see what is already built in `READY-MADE.md`.
 
 Add these to `.env` (your topic lead sends you your group's key privately; never commit it):
 
@@ -59,7 +59,7 @@ uv run launchkit check obs                       # the guard's check, offline. R
 
 ### The Netra MCP server
 
-**Needed before the day:** it is how you ask about the traces, from step 2 on. Use your group's key, and the MCP URL on
+**Needed before the day** if you have no Netra login: it is how you ask about the traces. Use your group's key, and the MCP URL on
 the same host as your endpoint: `https://api.demo.getnetra.ai/mcp`. `check_setup --netra` prints the exact URL.
 
 Claude Code, once, in a terminal:
