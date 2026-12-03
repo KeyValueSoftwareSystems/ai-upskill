@@ -54,7 +54,7 @@ def find_judge(run: str, settings=default_settings) -> Path | None:
 def prompt_for(case: Case, answer: Answer, question: str) -> str:
     return (
         f"Target language: {case.language}\n\n"
-        f"English poster:\n{case.poster.text()}\n\n"
+        f"English poster:\n{answer.english.text if answer.english else ''}\n\n"
         f"Translated answer:\n{answer.text}\n\n"
         f"Question: {question}"
     )
@@ -97,7 +97,7 @@ def judge_run(run: str, records: list[dict], cases: dict[str, Case], questions: 
     with path.open("w", encoding="utf-8") as out:
         for record in records:
             case = cases.get(record["case"])
-            if case is None:
+            if case is None or record.get("turn1_error"):  # no English poster: nothing was translated, nothing to judge
                 continue
             answer = Answer.from_record(record)
             for q in questions:

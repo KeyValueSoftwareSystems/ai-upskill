@@ -29,6 +29,10 @@ def add_eval_parser(sub):
     judge.add_argument("run", help="a run name, e.g. no-skill, or a path to a run file")
     judge.add_argument("--cases", help="only these cases: an id, a brand or a language")
 
+    show = actions.add_parser("show", help="print each translated poster next to its English poster, to read and take notes")
+    show.add_argument("run")
+    show.add_argument("--cases", help="only these cases: an id, a brand or a language")
+
     score = actions.add_parser("score", help="score one run: every check, per language and per brand")
     score.add_argument("run")
 
@@ -40,7 +44,7 @@ def add_eval_parser(sub):
 
 
 def cmd_eval(args):
-    return {"run": eval_run, "judge": eval_judge, "score": eval_score, "compare": eval_compare}[args.action](args)
+    return {"run": eval_run, "judge": eval_judge, "show": eval_show, "score": eval_score, "compare": eval_compare}[args.action](args)
 
 
 def eval_run(args):
@@ -50,8 +54,9 @@ def eval_run(args):
     console.print(f"[bold]{len(chosen)} cases x {args.times}[/bold], translation skill {args.skill}, model {current.model}")
 
     def show(r):
-        mark = "[red]failed[/red]" if r.error else "poster" if r.spec else "text only"
-        console.print(f"  {r.case:<16} #{r.attempt}  {mark:<10} {r.seconds:>5.1f} s  tools: {', '.join(r.tools) or '-'}", highlight=False)
+        mark = "FAILED" if r.error else "poster" if r.spec else "text only"
+        head = (r.spec or {}).get("headline", r.reply[:60])
+        console.print(f"  {r.case:<12} #{r.attempt}  {mark:<10} {r.seconds:>5.1f} s  skills: {', '.join(r.skills) or '-'}  {head}", highlight=False, markup=False)
 
     path = run_cases(chosen, times=args.times, skill=args.skill, name=args.name, settings=current, on_record=show)
     console.print(f"\nsaved to {path}\nnext: uv run launchkit eval score {path.stem}")
@@ -84,7 +89,40 @@ def eval_judge(args):
     elif labels:
         console.print(f"\nyour labels are for the run {labelled_run!r}, not {path.stem!r}: no agreement shown")
     else:
-        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 7)")
+        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 6)")
+    return 0
+
+
+LANGUAGE_CODES = {"Hindi": "HI", "Spanish": "ES"}
+
+
+def side_by_side(records: list[dict]) -> list[str]:
+    """Each chat's English poster (EN) above its translation (XX), line by line, and what happened to the picture."""
+    out = []
+    for r in records:
+        if r.get("turn1_error"):
+            out.append(f"== {r['case']} #{r['attempt']}   no English poster (turn 1 failed): not scored\n")
+            continue
+        english, answer = r.get("english") or {}, r.get("spec") or {}
+        same = answer.get("image_prompt", "") == english.get("image_prompt", "")
+        out.append(f"== {r['case']} #{r['attempt']}   picture: {', '.join(r.get('picture') or []) or '-'}   picture text same: {'yes' if same else 'no'}")
+        if not answer:
+            out.append(f"   text only: {r.get('reply') or r.get('error')}")
+        for key in ("headline", "subheadline", "body"):
+            out.append(f"   EN {english.get(key, '')}")
+            if answer:
+                out.append(f"   {LANGUAGE_CODES.get(r['language'], r['language'][:2].upper())} {answer.get(key, '')}")
+        out.append("")
+    return out
+
+
+def eval_show(args):
+    records = read_run(find_run(args.run))
+    if args.cases:
+        keep = {c.id for c in pick(list(_cases().values()), args.cases)}
+        records = [r for r in records if r["case"] in keep]
+    for line in side_by_side(records):
+        console.print(line, highlight=False, markup=False)
     return 0
 
 
@@ -99,8 +137,8 @@ def _summary(name: str):
 def _facts_line(records) -> str:
     f = run_facts(records)
     cost = f"${f['cost_usd']:.3f}" if f["cost_usd"] is not None else "cost unknown"
-    return (f"{f['tries']} tries, {f['failed']} failed, {f['seconds']:.0f} s per try, {cost} in all, "
-            f"{f['steps']:.1f} tool calls per try, translation skill used in {f['skill_used']}")
+    return (f"{f['tries']} chats, {f['turn1_failed']} with no English poster (not scored), {f['failed']} failed in turn 2, turn 2 took {f['seconds']:.0f} s on average ({f['longest']:.0f} s longest), "
+            f"{cost} in all, {f['steps']:.1f} tool calls, {f['repaired']} needed a repair, translation skill picked in {f['skill_used']}")
 
 
 def eval_score(args):

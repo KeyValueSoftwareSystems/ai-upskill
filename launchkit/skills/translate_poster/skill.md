@@ -1,18 +1,15 @@
 # translate_poster
 
-<!-- DUMMY: a stand-in until Ajay's translation skill arrives. Replace this whole file with his. -->
-
-Pick me when: the marketer hands over a finished poster and asks for it in another language, e.g. Hindi or Spanish.
-Uses: none
+Pick me when: the marketer asks for a finished poster in another language: a translation, a Hindi version, a Spanish version.
+Uses: get_brand_details, check_copy
 
 ## Steps
 
-1. Take the headline, subheadline and body from the poster the marketer gave. Do not write new copy.
-2. Translate each line into the language asked for. Say the same thing as the English line, in plain words.
-3. Keep every product name exactly as written in English, in Latin letters, e.g. "Flask Trail 750", "Tidal". Never write a product name in another script.
-4. Keep every number and unit as it is, e.g. 24, 250 g, 260 °C.
-5. Keep the word limits: headline up to 6 words, subheadline up to 12, body up to 25. If a translated line runs over, shorten it without losing a fact.
-6. Keep the picture the same: copy the image prompt unchanged, or, if no image prompt was given, describe the same product and scene as the English poster.
-7. Answer with the poster form filled in, not as a text reply.
-
-Never add a claim, a fact or a promise that the English poster does not make.
+1. Find the finished poster. It is the last poster in this conversation, or the words the marketer gave. Copy its headline, its subheadline and its body. Work only from these three lines.
+2. Translate the three lines first, and only translate. Do not shorten, do not add and do not rewrite. Write each line fully in the asked language, in its own script: a Hindi line is in Hindi letters. Keep each product name and the brand name exactly as written in English, in Latin letters. Keep each number and each unit as it is, in the same digits.
+3. Check the translation against the English lines: the same facts, the same names, the same numbers, and no English words except the names.
+4. If a line is over the brand's word limit, shorten it only by dropping words. Never add words, and never write the line again in other words. Call check_copy with the translated lines. If it lists problems, fix them the same way and check again.
+5. Call get_brand_details for the product. As the poster's sources, list only ids that this call returned. Never copy the sources of the finished poster.
+6. Answer with a poster that holds exactly the lines from step 4, in the asked language. Copy the finished poster's picture description word for word, in English, and change nothing in it.
+7. If you must repair the poster after a check, keep every line in the asked language. A repair never turns a line back into English.
+8. One poster holds one language. Asked for several languages, make the first one, and tell the marketer to ask for the next.
