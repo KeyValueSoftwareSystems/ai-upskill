@@ -1,13 +1,12 @@
-# Step 6: the questions a judge model answers for every translated poster, for what code cannot decide.
-#
-# Write 1 to 3 questions. Each one:
-#   - is answered by yes or no, never by a score from 1 to 10
-#   - asks about one thing only
-#   - says which answer is a pass (pass_when)
-# The judge sees the English poster, the translated answer and the target language.
-#
-# Example of the shape (not a good question yet):
-#   - id: reads_well
-#     question: "Is the translation good?"
-#     pass_when: "yes"
-questions: []
+# Step 5: the questions a judge model answers for every translated poster, for what code cannot decide.
+# Each is answered yes or no, asks about one thing, and says which answer is a pass.
+questions:
+  - id: same_meaning
+    question: "Does each translated line say the same thing as its English line?"
+    pass_when: "yes"
+  - id: nothing_added_or_dropped
+    question: "Is any fact, promise or number added or dropped, compared with the English poster?"
+    pass_when: "no"
+  - id: no_english_left
+    question: "Does the translation spell any English word in Hindi (Devanagari) letters, such as नेवी for navy, ब्राउन for brown or कैंपफ़ायर for campfire? Product and brand names do not count: Tidal, Flask Trail, Night Shift, Ridge Skillet, Harbor, Ember, Alder."
+    pass_when: "no"

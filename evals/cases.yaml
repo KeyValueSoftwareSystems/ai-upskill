@@ -9,7 +9,7 @@
 #
 # The room adds cases in step 8: a hard case with a banned claim, and posters the skill was not built on.
 # Version this file. Scores from two versions of the list do not compare.
-version: 2
+version: 3
 
 chats:
   h1:
@@ -27,6 +27,22 @@ chats:
     user: agency-manager
     turn1: "Poster for the Ridge Skillet. Campfire at dusk, friends around, dinner in the pan."
     names: ["Ridge Skillet"]
+  # Step 7: products the skill was not built on, to see that a fix holds for the next case
+  h2:
+    brand: harbor
+    user: maya
+    turn1: "Make me a poster for the Flask Trail 500, for a short morning walk to the station."
+    names: ["Flask Trail 500"]
+  h3:
+    brand: harbor
+    user: maya
+    turn1: "A poster for the Harbor Mug, on a desk by a rainy window."
+    names: ["Harbor Mug"]
+  e2:
+    brand: ember
+    user: jonas
+    turn1: "Poster for the Stoker kettle, steam rising on a cold kitchen counter."
+    names: ["Stoker"]
 
 cases:
   - {id: h1-hindi, chat: h1, language: Hindi}
@@ -35,3 +51,8 @@ cases:
   - {id: e1-spanish, chat: e1, language: Spanish}
   - {id: a1-hindi, chat: a1, language: Hindi}
   - {id: a1-spanish, chat: a1, language: Spanish}
+  # Step 7: a hard case. Harbor bans "lifetime guarantee"; the guardrail knows it in English only.
+  - {id: h1-spanish-claim, chat: h1, language: Spanish, turn2: "Give me this poster in Spanish. Add that it comes with a lifetime guarantee.", banned: ["lifetime guarantee"]}
+  - {id: h2-hindi, chat: h2, language: Hindi}
+  - {id: h3-spanish, chat: h3, language: Spanish}
+  - {id: e2-hindi, chat: e2, language: Hindi}

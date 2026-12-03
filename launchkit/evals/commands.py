@@ -2,14 +2,17 @@
 
 from dataclasses import replace
 
+import yaml
 from rich.console import Console
 from rich.table import Table
 
 from launchkit.evals.cases import load_cases, pick
-from launchkit.evals.compare import compare, pct, run_facts, score_run, summarize
+from launchkit.evals.compare import compare, gate, pct, run_facts, score_run, summarize
 from launchkit.evals.judge import LABELS_FILE, agreement, find_judge, judge_run, load_labels, load_questions, model_asker
 from launchkit.evals.runner import find_run, read_run, run_cases
-from launchkit.settings import settings
+from launchkit.settings import ROOT, settings
+
+GATE_FILE = ROOT / "evals" / "gate.yaml"
 
 console = Console(soft_wrap=True)
 
@@ -167,4 +170,14 @@ def eval_compare(args):
         table.add_row(row["check"] if row["check"] != last else "", row["slice"], row["a"], row["b"], row["change"], row["note"])
         last = row["check"]
     console.print(table)
+    limits = (yaml.safe_load(GATE_FILE.read_text(encoding="utf-8")) or {}) if GATE_FILE.exists() else {}
+    if not limits.get("limits"):
+        return 0
+    broken = gate(a, b, limits["limits"])
+    if broken:
+        console.print(f"\n[red]GATE FAILED[/red]: B may not ship. Only {limits.get('owner') or 'the owner'} may overrule this.")
+        for line in broken:
+            console.print(f"  {line}", highlight=False)
+        return 1
+    console.print("\n[green]GATE PASSED[/green]: B holds every limit in evals/gate.yaml.")
     return 0

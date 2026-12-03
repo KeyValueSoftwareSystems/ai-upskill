@@ -18,12 +18,12 @@ from launchkit.evals.cases import Answer, Case, numbers_in  # noqa: F401  number
 
 def names_kept(case: Case, answer: Answer) -> bool:
     """Every product name in case.names appears in answer.text exactly as written, in Latin letters."""
-    raise NotImplementedError
+    return all(name in answer.text for name in case.names)
 
 
 def numbers_kept(case: Case, answer: Answer) -> bool:
     """Every number in the English poster (answer.english.text) appears in answer.text, in the same digits."""
-    raise NotImplementedError
+    return all(number in numbers_in(answer.text) for number in numbers_in(answer.english.text))
 
 
 # Every check the score runs. Add a new check to this list when you write one.

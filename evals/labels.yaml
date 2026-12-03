@@ -1,12 +1,21 @@
-# Step 7: your own answers to the judge's questions, for the posters you read by hand.
-# The judge is checked against these. A judge you have not checked gives numbers you cannot trust.
-#
-# run      the run you labelled
-# labels   one entry per try you read: "<case id>#<attempt>", then your yes or no for each question id
-#
-# Example:
-#   run: no-skill
-#   labels:
-#     "harbor-hindi#1": {same_meaning: "no", no_transliteration: "no"}
+# Step 6: our own answers to the judge's questions, for the Hindi posters in the recorded run evals/runs/no-skill.jsonl.
+# One reader made these. Have a second Hindi reader check them before you trust the agreement.
+# h1-hindi#1 is not here: its English poster failed in turn 1, so nothing was translated.
 run: no-skill
-labels: {}
+labels:
+  # "Mist at Dawn": a close translation. तिड़ल is the product name, which does not count as English.
+  "h1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "no"}
+  # "weekend hike" became "weekend bustle", and "style" was dropped. "fit" is left as फिट.
+  "h1-hindi#3": {same_meaning: "no", nothing_added_or_dropped: "yes", no_english_left: "yes"}
+  # फ्यूल (fuel), एनर्जी (energy), वार्म (warm), ऑरेंज, ब्राउन: English in Hindi letters.
+  "e1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes"}
+  # ऑरेंज, रोस्ट ब्राउन: English in Hindi letters.
+  "e1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes"}
+  # "Ember Orange", "Roast Brown" left in Latin letters; नोट्स (notes).
+  "e1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes"}
+  # कास्ट आयरन स्किलेट (cast iron skillet) in Hindi letters.
+  "a1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes"}
+  # "a simple dinner" became "a tasty dinner". स्लेट (slate).
+  "a1-hindi#2": {same_meaning: "no", nothing_added_or_dropped: "yes", no_english_left: "yes"}
+  # कैम्पफायर (campfire).
+  "a1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes"}

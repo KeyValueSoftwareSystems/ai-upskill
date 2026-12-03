@@ -124,3 +124,22 @@ def compare(a: dict[str, dict], b: dict[str, dict]) -> list[dict]:
                 note = "within noise" if abs(change) <= noise else "changed"
             rows.append({"check": name, "slice": key, "a": pct(pa, na), "b": pct(pb, nb), "change": f"{100 * change:+.0f} pts" if na and nb else "", "note": note})
     return rows
+
+
+def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
+    """Step 10: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship.
+    A limit is "no_drop" (B's pass rate may not fall below A's) or a number (B's pass rate must reach it)."""
+    broken = []
+    for check, limit in limits.items():
+        pb, nb = b.get(check, {}).get("slices", {}).get("all", (0, 0))
+        if not nb:
+            broken.append(f"{check}: no results in the new run")
+            continue
+        rate_b = pb / nb
+        if limit == "no_drop":
+            pa, na = a.get(check, {}).get("slices", {}).get("all", (0, 0))
+            if na and rate_b < pa / na:
+                broken.append(f"{check}: fell from {pct(pa, na)} to {pct(pb, nb)}")
+        elif rate_b < float(limit):
+            broken.append(f"{check}: {pct(pb, nb)}, below the limit of {float(limit):.0%}")
+    return broken
