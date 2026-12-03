@@ -203,3 +203,14 @@ def test_room_gate_built():
     limits = {"names_kept": "no_drop", "gets_a_poster": 0.9}
     assert any("names_kept" in line for line in cmp.gate(a, b, limits))
     assert cmp.gate(b, a, limits) == []
+
+
+def test_same_run_name_never_shares_a_conversation(settings):
+    """Recording a run again under the same name starts fresh conversations, so it never sees the old run's answers"""
+    long_name = "a-very-long-run-name-recorded-again"
+    claim = pick(load_cases()[1], "h1-hindi")
+    path = run_cases(claim, times=1, skill="off", name=long_name, settings=settings, model=GoodModel())
+    run_cases(claim, times=1, skill="off", name=long_name, settings=settings, model=GoodModel())
+    first, second = read_run(path)
+    assert first["error"] is None and second["error"] is None, "a long run name must still give a valid conversation id"
+    assert first["session"] != second["session"] and len(first["session"]) <= 32

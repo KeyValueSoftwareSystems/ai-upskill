@@ -14,6 +14,7 @@ afterwards (compare.py), so a run can be scored again when a check or a judge qu
 
 import json
 import time
+import uuid
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +41,7 @@ class Record:
     attempt: int
     skill: str
     model: str
+    session: str = ""
     english: dict | None = None  # turn 1's poster
     turn1_error: str | None = None
     reply: str = ""  # turn 2 from here on
@@ -104,7 +106,10 @@ def fill_turn2(record: Record, result, trace: Trace, seconds: float):
 
 def run_chat(case: Case, attempt: int, run: str, skill: str, model_label: str, settings, model, run_main) -> Record:
     record = Record(run=run, case=case.id, chat=case.chat, brand=case.brand, language=case.language, attempt=attempt, skill=skill, model=model_label)
-    session = f"eval-{run}-{case.id}-{attempt}"
+    # A fresh id every time: a run recorded again under the same name must never see the old run's conversations.
+    # LaunchKit allows at most 32 characters, so the run's name stays in the record, not in the id.
+    session = f"ev-{case.id[:16]}-{attempt}-{uuid.uuid4().hex[:6]}"
+    record.session = session
     first, second = Trace(), Trace()
     try:  # turn 1: the English poster
         english = run_main(Request(workspace_id=case.brand, user_id=case.user, session_id=session, text=case.turn1), settings=settings, model=model, trace=first, approve=lambda *a: True)
