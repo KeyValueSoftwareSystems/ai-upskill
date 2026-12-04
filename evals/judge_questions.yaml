@@ -1,4 +1,4 @@
-# Step 5: the questions a judge model answers for every translated poster, for what code cannot decide.
+# Step 4: the questions a judge model answers for every translated poster, for what code cannot decide.
 # Each is answered yes or no, asks about one thing, and says which answer is a pass.
 questions:
   - id: same_meaning
@@ -10,3 +10,7 @@ questions:
   - id: no_english_left
     question: "Does the translation spell any English word in Hindi (Devanagari) letters, such as नेवी for navy, ब्राउन for brown or कैंपफ़ायर for campfire? Product and brand names do not count: Tidal, Flask Trail, Night Shift, Ridge Skillet, Harbor, Ember, Alder."
     pass_when: "no"
+  - id: words_look_right
+    question: "Look at the image. Do the headline and the line under it look right on the picture: easy to read, every letter drawn, nothing cut off or running into another line, and not printed over the product or a face?"
+    pass_when: "yes"
+    sees_picture: true

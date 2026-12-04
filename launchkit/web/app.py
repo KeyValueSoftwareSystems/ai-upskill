@@ -205,7 +205,10 @@ def listed_files(current, req: Request, message: str, kept=(), since: float = 0.
         return new_files(current, since) + [f"/files/{p.relative_to(current.data_dir).as_posix()}" for p in kept]
     ws = for_request(req, current)
     root = ws.root.resolve()
-    paths = [e.path for e in entries(ws.root) if e.message == message and not e.path.startswith("work/")]
+    made = [e for e in entries(ws.root) if e.message == message and not e.path.startswith("work/")]
+    # A poster with its words on it stands for the clean picture it was made from: the page shows the poster.
+    worded = any(e.by == "place_words" for e in made)
+    paths = [e.path for e in made if not (worded and e.by == "generate_image")]
     for path in kept:
         real = Path(path).resolve()
         if real.is_relative_to(root) and real.exists():

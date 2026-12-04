@@ -23,6 +23,7 @@ from launchkit.adapters.pricing import cost_usd
 from launchkit.brands.request import Request
 from launchkit.evals.cases import Case
 from launchkit.settings import ROOT, settings as default_settings
+from launchkit.tools.catalogue import SKILLS_DIR
 from launchkit.trace import Trace
 
 # The skill the eval switches off and on. Change it here if the skill folder has another name.
@@ -51,6 +52,8 @@ class Record:
     guardrail: bool = False  # the guardrail checked a draft of the poster
     checks: list[dict] = field(default_factory=list)  # only when the guardrail found problems: one entry per attempt
     picture: list[str] = field(default_factory=list)  # reused, rework, kept: what happened to the picture
+    words: list[dict] = field(default_factory=list)  # place_words' report: per box, does the line fit on the picture
+    poster_file: str | None = None  # the poster with its words on the picture
     steps: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -97,6 +100,9 @@ def fill_turn2(record: Record, result, trace: Trace, seconds: float):
     record.guardrail = any(e.kind == "draft" for e in trace.events)
     record.checks = [{"attempt": e.detail["attempt"], "errors": e.detail["errors"]} for e in trace.events if e.kind == "validation"]
     record.picture = [e.detail["status"] for e in trace.events if e.kind == "picture"]
+    placed = [e.detail for e in trace.events if e.kind == "words"]
+    record.words = placed[-1]["report"] if placed else []
+    record.poster_file = placed[-1]["file"] if placed else None
     record.steps = len(record.tools)
     record.input_tokens = sum(m["input_tokens"] for m in models)
     record.output_tokens = sum(m["output_tokens"] for m in models)
@@ -111,6 +117,7 @@ def run_chat(case: Case, attempt: int, run: str, skill: str, model_label: str, s
     session = f"ev-{case.id[:16]}-{attempt}-{uuid.uuid4().hex[:6]}"
     record.session = session
     first, second = Trace(), Trace()
+    began = time.perf_counter()
     try:  # turn 1: the English poster
         english = run_main(Request(workspace_id=case.brand, user_id=case.user, session_id=session, text=case.turn1), settings=settings, model=model, trace=first, approve=lambda *a: True)
         record.english = spec_of(english)
@@ -120,6 +127,10 @@ def run_chat(case: Case, attempt: int, run: str, skill: str, model_label: str, s
         record.turn1_error = f"{type(exc).__name__}: {exc}"
     if record.turn1_error:
         record.error = "no English poster to translate"
+        return record
+    if not case.turn2:  # an English case: turn 1 is the answer
+        fill_turn2(record, english, first, time.perf_counter() - began)
+        record.chat_cost_usd = record.cost_usd
         return record
     started = time.perf_counter()
     result = None
@@ -134,13 +145,17 @@ def run_chat(case: Case, attempt: int, run: str, skill: str, model_label: str, s
 
 
 def run_cases(cases: list[Case], *, times: int, skill: str, name: str | None = None, settings=default_settings, model=None, on_record=None) -> Path:
-    """Every case, `times` times. skill is "off" or "on". Returns the run file; each try is appended as it finishes."""
+    """Every case, `times` times. skill is "off", "on" (version 3), or an earlier version kept in
+    skills/translate_poster/versions/, e.g. "v2". Returns the run file; each try is appended as it finishes."""
     from launchkit.agents.main_agent import run_main
 
-    if skill not in ("off", "on"):
-        raise ValueError("skill is 'off' or 'on'")
+    if skill not in ("off", "on") and not (SKILLS_DIR / TRANSLATION_SKILL / "versions" / f"{skill}.md").is_file():
+        raise ValueError(f"skill is 'off', 'on' or a version in skills/{TRANSLATION_SKILL}/versions/, not {skill!r}")
     off = tuple(s for s in settings.skills_off if s != TRANSLATION_SKILL)
-    current = replace(settings, skills_off=off + ((TRANSLATION_SKILL,) if skill == "off" else ()))
+    versions = {k: v for k, v in settings.skill_versions.items() if k != TRANSLATION_SKILL}
+    if skill not in ("off", "on"):  # an earlier version, e.g. v2: skills/translate_poster/versions/v2.md
+        versions[TRANSLATION_SKILL] = skill
+    current = replace(settings, skills_off=off + ((TRANSLATION_SKILL,) if skill == "off" else ()), skill_versions=versions)
     name = name or f"{datetime.now():%Y%m%d-%H%M%S}-skill-{skill}"
     path = runs_dir(current) / f"{name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)

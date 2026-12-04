@@ -5,13 +5,13 @@
 The test list loads, the runner saves one line per two-turn chat, the score counts each check per language and brand,
 the judge's answers join the score and are compared with labels, and the compare says when a change is inside the noise.
 
-On -prd the room has not written the code checks yet, so "the code checks are written" fails there and passes on
+On -prd the room has not written the code checks or the gate yet, so those 2 checks fail there and pass on
 -solutions. Every other check passes on both.
 """
 
 from launchkit.adapters.fakes import GoodModel
 from launchkit.evals import scorers
-from launchkit.evals.cases import Answer, load_cases, numbers_in, pick
+from launchkit.evals.cases import Answer, load_cases, pick
 from launchkit.evals.compare import compare, run_facts, score_run, summarize
 from launchkit.evals.judge import agreement, judge_run, parse
 from launchkit.evals.runner import TRANSLATION_SKILL, read_run, run_cases
@@ -34,7 +34,8 @@ def test_cases_load():
     version, cases = load_cases()
     assert version >= 1 and cases
     for case in cases:
-        assert case.brand and case.user and case.turn1 and case.names and case.language in case.turn2, case.id
+        assert case.brand and case.user and case.turn1 and case.names, case.id
+        assert case.language in case.turn2 if case.language != "English" else not case.turn2, case.id
         assert case.id.startswith(case.chat), "a case's chat comes from the file, not from its id"
 
 
@@ -52,7 +53,7 @@ def test_runner_saves_every_chat(settings):
 
 
 def test_skill_off_is_not_offered(settings):
-    """With the skill off, the translation skill is not offered to the agent; with it on, it is"""
+    """With the skill off, the translation skill is not offered to the agent; with it on, version 3 is; with v2, version 2 is"""
     from dataclasses import replace
 
     from launchkit.agents import main_agent
@@ -61,7 +62,7 @@ def test_skill_off_is_not_offered(settings):
     original = main_agent.Catalogue
 
     def spy(entries, skills, trace, approve):
-        seen.append(set(skills))
+        seen.append({name: skill.text for name, skill in skills.items()})
         return original(entries, skills, trace, approve)
 
     main_agent.Catalogue = spy
@@ -69,9 +70,13 @@ def test_skill_off_is_not_offered(settings):
         h1 = pick(load_cases()[1], "h1-hindi")
         run_cases(h1, times=1, skill="off", name="off", settings=settings, model=GoodModel())
         run_cases(h1, times=1, skill="on", name="on", settings=replace(settings, skills_off=()), model=GoodModel())
+        on = seen[-1]
+        run_cases(h1, times=1, skill="v2", name="v2", settings=replace(settings, skills_off=()), model=GoodModel())
     finally:
         main_agent.Catalogue = original
-    assert TRANSLATION_SKILL not in seen[0] and TRANSLATION_SKILL in seen[-1]
+    assert TRANSLATION_SKILL not in seen[0] and TRANSLATION_SKILL in on
+    assert "Translate the three lines first" in on[TRANSLATION_SKILL], "on is version 3"
+    assert "Translate them. Say the same thing" in seen[-1][TRANSLATION_SKILL], "v2 is the earlier version, under the same name"
 
 
 def test_given_checks():
@@ -126,6 +131,31 @@ def test_judge_answers_join_the_score(settings):
     assert parse("not json")[0] == "unclear"
 
 
+def test_english_case_is_turn_1_alone(settings):
+    """An English case is turn 1 alone: its poster is the answer, it is scored, and the judge leaves it out"""
+    english = pick(load_cases()[1], "h1-english")
+    path = run_cases(english, times=1, skill="off", name="check", settings=settings, model=GoodModel())
+    r = read_run(path)[0]
+    assert r["error"] is None and r["spec"] == r["english"], "the English poster is the answer"
+    row = score_run([r], cases_by_id())[0]
+    assert row["results"]["gets_a_poster"] and "same_picture" not in row["results"], "an English case makes its own picture"
+
+
+def test_picture_question_sees_the_poster(settings, tmp_path):
+    """A question with sees_picture gets the poster's image; a try with no poster image is left out of it, not failed"""
+    from PIL import Image
+
+    poster = tmp_path / "poster-words.png"
+    Image.new("RGB", (8, 8)).save(poster)
+    questions = [{"id": "words_look_right", "question": "Do the words look right?", "pass_when": "yes", "sees_picture": True}]
+    seen, skipped = [], []
+    ask = lambda prompt, image=None: seen.append(image) or '{"answer": "yes", "reason": "fine"}'  # noqa: E731
+    records = [{**record("h1-hindi", 1, "a"), "poster_file": str(poster)}, record("h1-hindi", 2, "b")]
+    path = judge_run("check", records, cases_by_id(), questions, ask, settings=settings, on_answer=lambda row: row["answer"] == "no picture" and skipped.append(row))
+    assert seen == [poster], "only the try with a poster image is asked, and the image goes with the question"
+    assert [r["attempt"] for r in read_run(path)] == [1] and [r["attempt"] for r in skipped] == [2]
+
+
 def test_compare_marks_noise(monkeypatch):
     """The compare shows each check's change, and calls a change inside the spread between attempts noise"""
     check = lambda case, answer: answer.text == "ok"  # noqa: E731
@@ -140,13 +170,27 @@ def test_compare_marks_noise(monkeypatch):
 
 
 def test_room_checks_written():
-    """The code checks are written (step 6): names_kept and numbers_kept pass a good translation and fail a broken one"""
-    case = cases_by_id()["h1-hindi"]
-    good = Answer.from_record(record("h1-hindi", 1, "Tidal, 24 घंटे ठंडा, 12 घंटे गरम, Flask Trail 750"))
-    broken = Answer.from_record(record("h1-hindi", 1, "टाइडल, २४ घंटे ठंडा"))
-    assert numbers_in(ENGLISH["headline"] + ENGLISH["subheadline"] + ENGLISH["body"]) == ["24", "750", "12"]
-    assert scorers.names_kept(case, good) and not scorers.names_kept(case, broken)
-    assert scorers.numbers_kept(case, good) and not scorers.numbers_kept(case, broken)
+    """The code checks are written (step 4): names_kept, in_language and words_fit pass a good translation and fail a broken one"""
+    hindi, spanish = cases_by_id()["h1-hindi"], cases_by_id()["h1-spanish"]
+    good = Answer.from_record(record("h1-hindi", 1, "Tidal, 24 घंटे ठंडा"))
+    broken = Answer.from_record(record("h1-hindi", 1, "टाइडल, 24 घंटे ठंडा"))
+    english = Answer.from_record(record("h1-hindi", 1, "Tidal, cold for 24 hours"))
+    name_only = Answer.from_record(record("h1-hindi", 1, "Tidal"))
+    assert scorers.names_kept(hindi, good) and not scorers.names_kept(hindi, broken)
+    assert scorers.in_language(hindi, good) and scorers.in_language(hindi, name_only), "a line that is only a product name is right"
+    assert not scorers.in_language(hindi, english), "an answer that came back in English is not in Hindi"
+    assert scorers.in_language(spanish, Answer.from_record(record("h1-spanish", 1, "Tidal, frío 24 horas"))) is None, "Spanish is the judge's"
+    spills = Answer.from_record(record("h1-spanish", 1, "Tidal, frío durante 24 horas, del amanecer al atardecer, sin parar"))
+    assert scorers.words_fit(spanish, english) and not scorers.words_fit(spanish, spills)
+    assert scorers.words_fit(hindi, Answer.from_record(record("h1-hindi", 1, "", error="timed out"))) is None, "no poster, no picture"
+
+
+def test_fit_comes_from_the_text():
+    """A run made before place_words still gets a fit report: it depends only on the words, not on the picture"""
+    fit = Answer.from_record(record("h1-hindi", 1, "Tidal, frío durante 24 horas, del amanecer al atardecer, sin parar")).fit
+    assert [box["box"] for box in fit] == ["headline", "subheadline"] and not fit[0]["fits"]
+    saved = [{"box": "headline", "fits": True}]
+    assert list(Answer.from_record({**record("h1-hindi", 1, "x"), "words": saved}).fit) == saved, "a saved report wins"
 
 
 def test_turn1_failure_is_not_scored():
@@ -194,15 +238,17 @@ def test_refusing_a_banned_claim_is_not_a_failure():
 
 
 def test_room_gate_built():
-    """The gate is built (step 10): a run that drops below the baseline is blocked, and one that holds is let through"""
+    """The gate is built (step 8): a run that drops below the baseline is blocked, and one that holds is let through"""
     from launchkit.evals import compare as cmp
 
-    assert hasattr(cmp, "gate"), "Step 10: build gate(a, b, limits) in launchkit/evals/compare.py"
-    a = {"names_kept": {"slices": {"all": (13, 18)}}, "gets_a_poster": {"slices": {"all": (18, 18)}}}
+    assert hasattr(cmp, "gate"), "Step 8: build gate(a, b, limits) in launchkit/evals/compare.py"
+    a = {"names_kept": {"slices": {"all": (13, 18)}, "spread": (0.5, 0.83)}, "gets_a_poster": {"slices": {"all": (18, 18)}}}
     b = {"names_kept": {"slices": {"all": (7, 18)}}, "gets_a_poster": {"slices": {"all": (17, 18)}}}
-    limits = {"names_kept": "no_drop", "gets_a_poster": 0.9}
-    assert any("names_kept" in line for line in cmp.gate(a, b, limits))
+    limits = {"names_kept": "not_below_worst_try", "gets_a_poster": 0.9}
+    assert any("names_kept" in line for line in cmp.gate(a, b, limits)), "a drop below the baseline's worst try is blocked"
     assert cmp.gate(b, a, limits) == []
+    small = {**b, "names_kept": {"slices": {"all": (10, 18)}}}
+    assert cmp.gate(a, small, limits) == [], "a drop that stays above the baseline's worst try may be noise, not a failure"
 
 
 def test_same_run_name_never_shares_a_conversation(settings):

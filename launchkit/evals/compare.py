@@ -10,7 +10,7 @@ that much with no change at all. A difference between two runs smaller than the 
 
 The judge's answers join the score when `launchkit eval judge <run>` has run, as checks named judge:<question id>.
 
-The gate (step 11) is not built yet: evals/gate.yaml holds the limits, and compare does not read it.
+The gate (step 8) is not built yet: evals/gate.yaml holds the limits, and compare does not read it.
 """
 
 from collections import defaultdict
@@ -41,9 +41,12 @@ def score_run(records: list[dict], cases: dict[str, Case], judged: list[dict] | 
                 results[check.__name__] = bool(result)
         for check in scorers.CHECKS:
             try:
-                results[check.__name__] = False if answer.failed else bool(check(case, answer))
+                result = check(case, answer)
             except NotImplementedError:
                 results[check.__name__] = NOT_WRITTEN
+                continue
+            if result is not None:  # None: the check does not apply, e.g. in_language on a Spanish answer
+                results[check.__name__] = False if answer.failed else bool(result)
         results.update(judge_by_try.get((record["case"], record["attempt"]), {}))
         rows.append({"case": case.id, "brand": case.brand, "language": case.language, "attempt": record["attempt"], "results": results})
     return rows
@@ -127,8 +130,12 @@ def compare(a: dict[str, dict], b: dict[str, dict]) -> list[dict]:
 
 
 def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
-    """Step 10: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship.
-    A limit is "no_drop" (B's pass rate may not fall below A's) or a number (B's pass rate must reach it)."""
+    """Step 8: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship. A limit is one of:
+        not_below_worst_try   B's pass rate may not fall below A's worst try. A's tries differ with no change at all,
+                        so a drop that stays above its worst try may be noise; one below it is real. With one try per
+                        case A has no spread, and any drop breaks it.
+        no_drop         B's pass rate may not fall below A's at all
+        a number        B's pass rate must reach it, e.g. 0.9"""
     broken = []
     for check, limit in limits.items():
         pb, nb = b.get(check, {}).get("slices", {}).get("all", (0, 0))
@@ -136,10 +143,13 @@ def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
             broken.append(f"{check}: no results in the new run")
             continue
         rate_b = pb / nb
-        if limit == "no_drop":
+        if limit in ("no_drop", "not_below_worst_try"):
             pa, na = a.get(check, {}).get("slices", {}).get("all", (0, 0))
-            if na and rate_b < pa / na:
-                broken.append(f"{check}: fell from {pct(pa, na)} to {pct(pb, nb)}")
+            spread = a.get(check, {}).get("spread") if limit == "not_below_worst_try" else None
+            floor = min(spread[0], pa / na) if spread and na else (pa / na if na else 0.0)
+            if na and rate_b < floor - 1e-9:
+                worst = f", below the baseline's worst try ({floor:.0%})" if spread else ""
+                broken.append(f"{check}: fell from {pct(pa, na)} to {pct(pb, nb)}{worst}")
         elif rate_b < float(limit):
             broken.append(f"{check}: {pct(pb, nb)}, below the limit of {float(limit):.0%}")
     return broken

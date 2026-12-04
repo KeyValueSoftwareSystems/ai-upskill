@@ -1,4 +1,4 @@
-# Step 6: our own answers to the judge's questions, for the Hindi posters in the recorded run evals/runs/no-skill.jsonl.
+# Step 5: our own answers to the judge's questions, for the Hindi posters in the recorded run evals/runs/no-skill.jsonl.
 # One reader made these. Have a second Hindi reader check them before you trust the agreement.
 # h1-hindi#1 is not here: its English poster failed in turn 1, so nothing was translated.
 run: no-skill

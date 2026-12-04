@@ -1,6 +1,7 @@
-# Step 10: the gate. The limit each check must hold before a change may ship, and who may overrule a failed gate.
+# Step 8: the gate. The limit each check must hold before a change may ship, and who may overrule a failed gate.
 owner: "the topic lead"
 limits:
-  names_kept: no_drop        # the new run may not pass a smaller share of chats than the baseline
-  numbers_kept: no_drop
-  gets_a_poster: 0.9         # at least 90% of chats get a poster
+  names_kept: not_below_worst_try   # may not fall below the worst of the baseline's 3 tries: above it may be noise
+  in_language: not_below_worst_try  # skill version 2 sent back English posters: this limit stops it
+  words_fit: not_below_worst_try
+  gets_a_poster: 0.9               # at least 90% of chats get a poster

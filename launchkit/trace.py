@@ -78,6 +78,10 @@ class Trace:
     def picture(self, status: str, **detail):
         self.add("picture", status=status, **detail)
 
+    def words(self, file: str, report: list[dict], boxes_from: dict):
+        """place_words put the headline and the line under it on the picture. The report says, per box, if they fit."""
+        self.add("words", file=file, report=report, boxes_from=boxes_from)
+
     def files_read(self) -> list[str]:
         return [e.detail["path"] for e in self.events if e.kind == "file"]
 
@@ -159,6 +163,16 @@ class Trace:
                     return f"picture   reused {_relative(d['file'])}, {d.get('reason', '')}"
                 else:
                     return f"picture   none, {d.get('reason') or 'the tool returned no file'}"
+            case "words":
+                boxes = " · ".join(
+                    f"{b['box']} {'fits' if b['fits'] else f'SPILLS ({b['lines_needed']} lines, box has {b['lines_in_box']})'}"
+                    + (f" at {round(b['size'] * 100)}%" if b["size"] < 1 else "")
+                    + (f", missing letters {''.join(b['missing_letters'])}" if b["missing_letters"] else "")
+                    for b in d["report"]
+                )
+                place = d["report"][0].get("place", "top") if d["report"] else "top"
+                covers = any(b.get("covers_something") for b in d["report"])
+                return f"words     placed on the picture, {place}{' · COVER SOMETHING' if covers else ''} · {boxes}"
             case _:
                 return f"{e.kind:<9} {_short(d)}"
 
