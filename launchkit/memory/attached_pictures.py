@@ -70,6 +70,15 @@ class Pictures:
                 item["image_prompt"] = image_prompt
         self.index.write_text(json.dumps(items, indent=2), encoding="utf-8")
 
+    def keep_box_words(self, path: Path, words: dict):
+        """The words this poster's boxes are sized for, kept the first time: a translation of the poster that reuses
+        the picture goes in the same boxes."""
+        items = self.all()
+        for item in items:
+            if item["file"] == str(path) and "box_words" not in item:
+                item["box_words"] = words
+        self.index.write_text(json.dumps(items, indent=2), encoding="utf-8")
+
     def last_poster(self) -> dict | None:
         posters = [item for item in self.all() if "image_prompt" in item and Path(item["file"]).exists()]
         return posters[-1] if posters else None

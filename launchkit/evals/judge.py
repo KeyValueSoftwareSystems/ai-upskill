@@ -3,6 +3,9 @@
     uv run launchkit eval judge no-skill            answers every question for every try, and saves them
     uv run launchkit eval judge no-skill --cases hindi
 
+A question with `sees_picture: true` is asked with the translated poster's image too: the picture with its headline and
+the line under it on it, as the marketer sees it. Only those questions send the image, so the others cost the same.
+
 When evals/labels.yaml holds your own answers for the same run, it prints how often the judge agrees with you, per
 question. Change a question, run the judge again, and see whether the agreement went up.
 
@@ -51,13 +54,26 @@ def find_judge(run: str, settings=default_settings) -> Path | None:
     return None
 
 
-def prompt_for(case: Case, answer: Answer, question: str) -> str:
+def prompt_for(case: Case, answer: Answer, question: str, picture: bool = False) -> str:
+    seen = "\n\nThe image is the translated poster as the marketer sees it: the headline and the line under it are printed on the picture." if picture else ""
     return (
         f"Target language: {case.language}\n\n"
         f"English poster:\n{answer.english.text if answer.english else ''}\n\n"
-        f"Translated answer:\n{answer.text}\n\n"
+        f"Translated answer:\n{answer.text}{seen}\n\n"
         f"Question: {question}"
     )
+
+
+def poster_image(record: dict) -> Path | None:
+    """The translated poster with its words on the picture: where the run saved it, or, for a recorded run, its copy
+    in evals/runs/posters/. None when the run has no poster picture (a text answer, or a run made before place_words)."""
+    saved = record.get("poster_file")
+    if not saved:
+        return None
+    for path in (Path(saved), RECORDED_DIR / "posters" / Path(saved).name, RECORDED_DIR / "posters" / Path(saved).with_suffix(".jpg").name):
+        if path.is_file():
+            return path
+    return None
 
 
 def parse(content: str) -> tuple[str, str]:
@@ -84,25 +100,37 @@ def model_asker(settings=default_settings):
 
     model = resolve_model(replace(settings, model=os.environ.get("LAUNCHKIT_JUDGE_MODEL", settings.model)), Trace())
 
-    def ask(prompt: str) -> str:
-        return Agent(model=model, system_message=JUDGE_TASK, telemetry=False).run(prompt).content or ""
+    def ask(prompt: str, image: Path | None = None) -> str:
+        from agno.media import Image
+
+        agent = Agent(model=model, system_message=JUDGE_TASK, telemetry=False)
+        return (agent.run(prompt, images=[Image(filepath=image)]) if image else agent.run(prompt)).content or ""
 
     return ask
 
 
 def judge_run(run: str, records: list[dict], cases: dict[str, Case], questions: list[dict], ask, settings=default_settings, on_answer=None) -> Path:
-    """Asks every question about every try. A failed try (no answer at all) is not sent: it fails every question."""
+    """Asks every question about every try. A failed try (no answer at all) is not sent: it fails every question.
+    A picture question needs the poster's image: a try with none (a text answer, or a run made before place_words)
+    is left out of that question and reported through on_answer with the answer "no picture", never as a fail."""
     path = judge_file(run, settings)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as out:
         for record in records:
             case = cases.get(record["case"])
-            if case is None or record.get("turn1_error"):  # no English poster: nothing was translated, nothing to judge
+            if case is None or record.get("turn1_error") or not case.turn2:  # no translation (turn 1 failed, or an English case): nothing to judge
                 continue
             answer = Answer.from_record(record)
             for q in questions:
+                image = poster_image(record) if q.get("sees_picture") else None
+                if q.get("sees_picture") and not answer.failed and image is None:
+                    if on_answer:
+                        on_answer({"case": record["case"], "attempt": record["attempt"], "question": q["id"], "answer": "no picture", "reason": "no poster image to look at", "passed": None})
+                    continue
                 if answer.failed:
                     said, reason = "no answer", "the try failed or gave no words"
+                elif image is not None:
+                    said, reason = parse(ask(prompt_for(case, answer, q["question"], picture=True), image=image))
                 else:
                     said, reason = parse(ask(prompt_for(case, answer, q["question"])))
                 row = {"case": record["case"], "attempt": record["attempt"], "question": q["id"], "answer": said, "reason": reason, "passed": said == str(q["pass_when"]).lower()}

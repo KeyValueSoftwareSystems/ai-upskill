@@ -50,14 +50,19 @@ def field_of(text: str, name: str) -> str:
     return next((line.split(":", 1)[1].strip() for line in text.splitlines() if line.lower().startswith(f"{name}:")), "")
 
 
-def load_skills(folder: Path = SKILLS_DIR) -> dict[str, Skill]:
-    """Every skills/<name>/skill.md. Its 'Pick me when:' line is its note; its 'Hides:' line names the raw tools it prefers over."""
+def load_skills(folder: Path = SKILLS_DIR, versions: dict | None = None) -> dict[str, Skill]:
+    """Every skills/<name>/skill.md. Its 'Pick me when:' line is its note; its 'Hides:' line names the raw tools it prefers over.
+    versions: {skill name: version}, to load skills/<name>/versions/<version>.md in place of skill.md (Session 7's step 8)."""
     skills = {}
     for path in sorted(folder.glob("*/skill.md")):
+        version = (versions or {}).get(path.parent.name)
+        if version:
+            path = path.parent / "versions" / f"{version}.md"
         text = path.read_text(encoding="utf-8")
         hides = tuple(t.strip(" `") for t in field_of(text, "hides").split("(")[0].split(",") if t.strip(" `"))
         needs = tuple(t.strip(" `") for t in field_of(text, "needs").split(",") if t.strip(" `"))
-        skills[path.parent.name] = Skill(path.parent.name, field_of(text, "pick me when"), text, hides, needs)
+        name = path.parent.parent.name if version else path.parent.name
+        skills[name] = Skill(name, field_of(text, "pick me when"), text, hides, needs)
     return skills
 
 

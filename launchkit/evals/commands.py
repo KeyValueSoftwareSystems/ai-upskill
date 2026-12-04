@@ -19,7 +19,7 @@ def add_eval_parser(sub):
     actions = ev.add_subparsers(dest="action", required=True)
 
     run = actions.add_parser("run", help="run the test list through the main agent and save every answer")
-    run.add_argument("--skill", choices=["off", "on"], default="off", help="the translation skill off or on")
+    run.add_argument("--skill", choices=["off", "on", "v2"], default="off", help="the translation skill off, on (version 3), or v2, the earlier version of step 8")
     run.add_argument("--times", type=int, default=3, help="how many times to run each case")
     run.add_argument("--cases", help="only these cases: an id, a brand or a language, e.g. hindi")
     run.add_argument("--name", help="the run's name; default: the date and time")
@@ -70,7 +70,7 @@ def _cases():
 def eval_judge(args):
     questions = load_questions()
     if not questions:
-        console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write 1 to 3 yes/no questions first (step 6).")
+        console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write the yes/no questions first (step 4).")
         return 1
     path = find_run(args.run)
     records = read_run(path)
@@ -89,7 +89,7 @@ def eval_judge(args):
     elif labels:
         console.print(f"\nyour labels are for the run {labelled_run!r}, not {path.stem!r}: no agreement shown")
     else:
-        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 6)")
+        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 5)")
     return 0
 
 
@@ -112,6 +112,9 @@ def side_by_side(records: list[dict]) -> list[str]:
             out.append(f"   EN {english.get(key, '')}")
             if answer:
                 out.append(f"   {LANGUAGE_CODES.get(r['language'], r['language'][:2].upper())} {answer.get(key, '')}")
+        if r.get("words"):
+            boxes = ", ".join(f"{b['box']} {'fits' if b['fits'] else 'SPILLS'}" for b in r["words"])
+            out.append(f"   words on the picture: {boxes}   {r.get('poster_file') or ''}")
         out.append("")
     return out
 

@@ -10,7 +10,7 @@ that much with no change at all. A difference between two runs smaller than the 
 
 The judge's answers join the score when `launchkit eval judge <run>` has run, as checks named judge:<question id>.
 
-The gate (step 11) is not built yet: evals/gate.yaml holds the limits, and compare does not read it.
+The gate (step 8) is not built yet: evals/gate.yaml holds the limits, and compare does not read it.
 """
 
 from collections import defaultdict
@@ -41,9 +41,12 @@ def score_run(records: list[dict], cases: dict[str, Case], judged: list[dict] | 
                 results[check.__name__] = bool(result)
         for check in scorers.CHECKS:
             try:
-                results[check.__name__] = False if answer.failed else bool(check(case, answer))
+                result = check(case, answer)
             except NotImplementedError:
                 results[check.__name__] = NOT_WRITTEN
+                continue
+            if result is not None:  # None: the check does not apply, e.g. in_language on a Spanish answer
+                results[check.__name__] = False if answer.failed else bool(result)
         results.update(judge_by_try.get((record["case"], record["attempt"]), {}))
         rows.append({"case": case.id, "brand": case.brand, "language": case.language, "attempt": record["attempt"], "results": results})
     return rows

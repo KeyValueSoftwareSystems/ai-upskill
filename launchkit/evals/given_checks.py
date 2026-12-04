@@ -22,7 +22,7 @@ def gets_a_poster(case: Case, answer: Answer, record: dict) -> bool | None:
 
 
 def same_picture(case: Case, answer: Answer, record: dict) -> bool | None:
-    if refused(case, answer):
+    if refused(case, answer) or case.language == "English":  # an English case makes its picture: nothing to keep
         return None
     english = answer.english.image_prompt if answer.english else ""
     return answer.is_poster and answer.image_prompt.strip() == english.strip() and "reused" in (record.get("picture") or [])

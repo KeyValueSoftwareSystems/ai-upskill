@@ -4,7 +4,9 @@ Session 1's harness ran a fixed order, copy agent then picture agent. Here one a
 leash, same sessions. It holds get_brand_details and generate_image, and every tool the room builds after them.
 """
 
+import base64
 import inspect
+import json
 import re
 import time
 import uuid
@@ -54,6 +56,8 @@ from launchkit.guardrails.loop_guard import LoopGuard
 from launchkit.orchestration.research_team import make_research_entries
 from launchkit.settings import settings as default_settings
 from launchkit.tools.generate_image import make_generate_image
+from launchkit.tools.place_words import make_check_fit, place_words
+from launchkit.files.record import record
 from launchkit.tools.search_web import search_entry
 from launchkit.trace import Trace
 
@@ -176,6 +180,7 @@ def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws:
         Entry("generate_image", "make a new poster picture from a scene description, only when no photo is given", "read", make_generate_image(make_images(settings, outputs), ws.colours, trace, pictures.made if pictures else None, files, message)),
         *desk.entries(),
         Entry("check_copy", "check a headline, subheadline and body against the brand's word limits and banned claims", "read", make_check_copy(ws)),
+        Entry("check_fit", "check whether a headline and the line under it fit the boxes on this conversation's poster picture", "read", make_check_fit(pictures, settings)),
         search_entry(settings, ws.rules.get("own_site", "")),
         describe_image_entry(settings, model, desk),
         text_to_speech_entry(settings, model, files, message),
@@ -185,7 +190,7 @@ def build_catalogue(settings, trace: Trace, approve, board=None, model=None, ws:
         *make_research_entries(model, settings, trace, write=(lambda: make_write_file(files, trace, message).fn) if files is not None else None, own_site=ws.rules.get("own_site", ""), guard=guard),
         *memory_entries(settings, lambda: memory_manager(settings, trace, model), user, namespace=ws.id),
     ]
-    skills = {name: skill for name, skill in load_skills().items() if name not in settings.skills_off}
+    skills = {name: skill for name, skill in load_skills(versions=settings.skill_versions).items() if name not in settings.skills_off}
     catalogue = Catalogue(entries, skills, trace, approve)
     leash = make_leash(replace(settings.limits, step_cap=10_000), trace)
     catalogue.leash = lambda name, fn, inputs: guard.hook(stop=False)(name, lambda **a: leash(name, fn, a), inputs)
@@ -239,8 +244,12 @@ def _run_main(req: Request, *, settings=default_settings, model=None, trace: Tra
         turn.spec = checked_spec(turn.spec, agent, session, req, ws, model, trace, result)
     result.spec = turn.spec
     if turn.spec is not None and not any(trace.tool_calls(name) for name in PICTURE_WORK):
+        before = pictures.last_poster()
         kept = make_picture(turn.spec, catalogue, trace, pictures, settings, ws, files)
-        if kept is not None:
+        placed = put_words_on(turn.spec, before, pictures, files, settings, trace, model)
+        if placed is not None:
+            result.kept.append(placed)
+        elif kept is not None:
             result.kept.append(kept)
     result.reply = turn.reply or (poster_words(turn.spec) if turn.spec else "")
     result.seconds = time.perf_counter() - started
@@ -307,6 +316,65 @@ def loose(tools: list) -> list[Function]:
             f.parameters["required"] = named
             f.skip_entrypoint_processing = True
         out.append(f)
+    return out
+
+
+CLEAR_SPACE = (
+    "This is a poster picture. The headline will be printed across the full width of the top quarter, or else of the "
+    "bottom quarter. For each quarter, answer one question: would the words cover the product, a person, a face, or "
+    "the main subject? Background does not count: sky, trees, buildings, a city, water, mist, a wall, a table top or "
+    'blur are fine to print over. Reply with JSON only: {"top_clear": true or false, "bottom_clear": true or false}, '
+    "where clear means the words would cover none of those."
+)
+
+
+def clear_space(picture: Path, model, trace: Trace) -> dict | None:
+    """Is the top quarter of the picture free for the words, and the bottom quarter? A vision model looks once per
+    picture; a yes or no on a quarter is far more reliable from a model than a box in pixels. The answer is saved next
+    to the picture, so a translation that reuses the picture asks no model. A fake model answers nothing, and the
+    words go to the top."""
+    saved = picture.with_suffix(".space.json")
+    try:
+        if saved.exists():
+            return json.loads(saved.read_text())
+        if model is None or getattr(model, "provider", "") == "fake" or not hasattr(model, "id"):
+            return None
+        from launchkit.adapters.llm import client
+
+        image = base64.b64encode(picture.read_bytes()).decode()
+        reply = client().chat.completions.create(
+            model=model.id,
+            response_format={"type": "json_object"},
+            messages=[{"role": "user", "content": [{"type": "text", "text": CLEAR_SPACE}, {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}]}],
+        )
+        text = reply.choices[0].message.content or ""
+        answer = json.loads(text[text.find("{"): text.rfind("}") + 1])
+        space = {"top": bool(answer.get("top_clear")), "bottom": bool(answer.get("bottom_clear"))}
+        saved.write_text(json.dumps(space))
+        trace.note(f"space for the words: top {'clear' if space['top'] else 'busy'}, bottom {'clear' if space['bottom'] else 'busy'} (asked {model.id})")
+        return space
+    except Exception as error:
+        trace.note(f"could not check the space for the words ({type(error).__name__}): the words go to the top")
+        return None
+
+
+def put_words_on(spec: PosterSpec, before: dict | None, pictures: Pictures, files, settings, trace: Trace, model=None) -> Path | None:
+    """place_words, after the picture: the headline and the line under it go on a copy of the poster's picture. The
+    boxes are sized for the conversation's earlier poster's words, the English ones, so a translation goes in the
+    English boxes. The clean picture stays, so the picture tools and the next poster work on it. Returns the poster."""
+    poster = pictures.last_poster()
+    if poster is None:
+        return None
+    picture = Path(poster["file"])
+    words = {"headline": spec.headline, "subheadline": spec.subheadline}
+    boxes_from = (before or {}).get("box_words") or poster.get("box_words") or words
+    pictures.keep_box_words(picture, boxes_from)
+    drawer = files.drawer("outputs") if files is not None else picture.parent
+    out = drawer / f"{picture.stem}-words-{trace.message or uuid.uuid4().hex[:8]}.png"
+    report = place_words(picture, words, boxes_from, out, settings.fit_floor, clear_space(picture, model, trace))
+    if files is not None and out.resolve().is_relative_to(files.root.resolve()):
+        record(files.root, out.resolve().relative_to(files.root.resolve()), "place_words", trace.message)
+    trace.words(str(out), report, boxes_from)
     return out
 
 
