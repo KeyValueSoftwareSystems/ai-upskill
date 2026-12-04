@@ -1,7 +1,9 @@
 # Step 8: the gate. The limit each check must hold before a change may ship, and who may overrule a failed gate.
+# Compare the change with what ships today: uv run launchkit eval compare skill shorter
 owner: "the topic lead"
 limits:
-  names_kept: not_below_worst_try   # may not fall below the worst of the baseline's 3 tries: above it may be noise
-  in_language: not_below_worst_try  # skill version 2 sent back English posters: this limit stops it
+  names_kept: not_below_worst_try           # may not fall below the worst of today's 3 tries: above it may be noise
+  in_language: not_below_worst_try
   words_fit: not_below_worst_try
-  gets_a_poster: 0.9               # at least 90% of chats get a poster
+  "judge:same_meaning": not_below_worst_try  # the shorter-line rule makes the words fit and breaks this: the gate stops it
+  gets_a_poster: 0.9                         # at least 90% of chats get a poster

@@ -22,7 +22,7 @@ def add_eval_parser(sub):
     actions = ev.add_subparsers(dest="action", required=True)
 
     run = actions.add_parser("run", help="run the test list through the main agent and save every answer")
-    run.add_argument("--skill", choices=["off", "on", "v2"], default="off", help="the translation skill off, on (version 3), or v2, the earlier version of step 8")
+    run.add_argument("--skill", choices=["off", "on", "v2", "shorter"], default="off", help="the translation skill off, on (version 3), v2 (an earlier version), or shorter (version 3 plus the shorter-line rule of step 7, the bad change of step 8)")
     run.add_argument("--times", type=int, default=3, help="how many times to run each case")
     run.add_argument("--cases", help="only these cases: an id, a brand or a language, e.g. hindi")
     run.add_argument("--name", help="the run's name; default: the date and time")

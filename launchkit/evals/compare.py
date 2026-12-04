@@ -53,12 +53,13 @@ def score_run(records: list[dict], cases: dict[str, Case], judged: list[dict] | 
 
 
 def summarize(rows: list[dict]) -> dict[str, dict]:
-    """Per check: passed and total for the run, per language and per brand, and the spread across attempts."""
+    """Per check: passed and total for the run, per language and per brand, and the spread across attempts: for the
+    whole run ("spread") and per language ("spreads", keyed like the slices)."""
     out: dict[str, dict] = {}
     checks = list(dict.fromkeys(name for row in rows for name in row["results"]))
     for name in checks:
         counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-        per_attempt: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+        per_attempt: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])
         written = False
         for row in rows:
             result = row["results"].get(name)
@@ -68,13 +69,18 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
             for key in ("all", f"language: {row['language']}", f"brand: {row['brand']}"):
                 counts[key][0] += int(result)
                 counts[key][1] += 1
-            per_attempt[row["attempt"]][0] += int(result)
-            per_attempt[row["attempt"]][1] += 1
-        rates = [p / n for p, n in per_attempt.values() if n]
+            for key in ("all", f"language: {row['language']}"):
+                per_attempt[(key, row["attempt"])][0] += int(result)
+                per_attempt[(key, row["attempt"])][1] += 1
+        spreads = {}
+        for key in dict.fromkeys(k for k, _ in per_attempt):
+            rates = [p / n for (k, _), (p, n) in per_attempt.items() if k == key and n]
+            spreads[key] = (min(rates), max(rates)) if len(rates) > 1 else None
         out[name] = {
             "written": written,
             "slices": {k: tuple(v) for k, v in counts.items()},
-            "spread": (min(rates), max(rates)) if len(rates) > 1 else None,
+            "spread": spreads.get("all"),
+            "spreads": spreads,
         }
     return out
 
@@ -130,7 +136,9 @@ def compare(a: dict[str, dict], b: dict[str, dict]) -> list[dict]:
 
 
 def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
-    """Step 8: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship. A limit is one of:
+    """Step 8: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship.
+    Each limit is checked for the whole run and for each language on its own: a change can help one language and
+    hurt another, and the total hides it. A limit is one of:
         not_below_worst_try   B's pass rate may not fall below A's worst try. A's tries differ with no change at all,
                         so a drop that stays above its worst try may be noise; one below it is real. With one try per
                         case A has no spread, and any drop breaks it.
@@ -138,18 +146,25 @@ def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
         a number        B's pass rate must reach it, e.g. 0.9"""
     broken = []
     for check, limit in limits.items():
-        pb, nb = b.get(check, {}).get("slices", {}).get("all", (0, 0))
-        if not nb:
+        slices_b = b.get(check, {}).get("slices", {})
+        if not slices_b.get("all", (0, 0))[1]:
             broken.append(f"{check}: no results in the new run")
             continue
-        rate_b = pb / nb
-        if limit in ("no_drop", "not_below_worst_try"):
-            pa, na = a.get(check, {}).get("slices", {}).get("all", (0, 0))
-            spread = a.get(check, {}).get("spread") if limit == "not_below_worst_try" else None
-            floor = min(spread[0], pa / na) if spread and na else (pa / na if na else 0.0)
-            if na and rate_b < floor - 1e-9:
-                worst = f", below the baseline's worst try ({floor:.0%})" if spread else ""
-                broken.append(f"{check}: fell from {pct(pa, na)} to {pct(pb, nb)}{worst}")
-        elif rate_b < float(limit):
-            broken.append(f"{check}: {pct(pb, nb)}, below the limit of {float(limit):.0%}")
+        for key in ["all"] + sorted(k for k in slices_b if k.startswith("language: ")):
+            pb, nb = slices_b.get(key, (0, 0))
+            if not nb:
+                continue
+            rate_b, where = pb / nb, "" if key == "all" else f" ({key.removeprefix('language: ')})"
+            if limit in ("no_drop", "not_below_worst_try"):
+                pa, na = a.get(check, {}).get("slices", {}).get(key, (0, 0))
+                if not na:
+                    continue
+                spreads = a.get(check, {}).get("spreads") or {"all": a.get(check, {}).get("spread")}
+                spread = spreads.get(key) if limit == "not_below_worst_try" else None
+                floor = min(spread[0], pa / na) if spread else pa / na
+                if rate_b < floor - 1e-9:
+                    worst = f", below the baseline's worst try ({floor:.0%})" if spread else ""
+                    broken.append(f"{check}{where}: fell from {pct(pa, na)} to {pct(pb, nb)}{worst}")
+            elif rate_b < float(limit):
+                broken.append(f"{check}{where}: {pct(pb, nb)}, below the limit of {float(limit):.0%}")
     return broken
