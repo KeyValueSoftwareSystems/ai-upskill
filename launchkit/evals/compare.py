@@ -53,12 +53,13 @@ def score_run(records: list[dict], cases: dict[str, Case], judged: list[dict] | 
 
 
 def summarize(rows: list[dict]) -> dict[str, dict]:
-    """Per check: passed and total for the run, per language and per brand, and the spread across attempts."""
+    """Per check: passed and total for the run, per language and per brand, and the spread across attempts: for the
+    whole run ("spread") and per language ("spreads", keyed like the slices)."""
     out: dict[str, dict] = {}
     checks = list(dict.fromkeys(name for row in rows for name in row["results"]))
     for name in checks:
         counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-        per_attempt: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+        per_attempt: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])
         written = False
         for row in rows:
             result = row["results"].get(name)
@@ -68,13 +69,18 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
             for key in ("all", f"language: {row['language']}", f"brand: {row['brand']}"):
                 counts[key][0] += int(result)
                 counts[key][1] += 1
-            per_attempt[row["attempt"]][0] += int(result)
-            per_attempt[row["attempt"]][1] += 1
-        rates = [p / n for p, n in per_attempt.values() if n]
+            for key in ("all", f"language: {row['language']}"):
+                per_attempt[(key, row["attempt"])][0] += int(result)
+                per_attempt[(key, row["attempt"])][1] += 1
+        spreads = {}
+        for key in dict.fromkeys(k for k, _ in per_attempt):
+            rates = [p / n for (k, _), (p, n) in per_attempt.items() if k == key and n]
+            spreads[key] = (min(rates), max(rates)) if len(rates) > 1 else None
         out[name] = {
             "written": written,
             "slices": {k: tuple(v) for k, v in counts.items()},
-            "spread": (min(rates), max(rates)) if len(rates) > 1 else None,
+            "spread": spreads.get("all"),
+            "spreads": spreads,
         }
     return out
 
