@@ -120,21 +120,27 @@ Then copy the three files from `data/` into `docs/session-6/recordings/`.
 
 ### The lead's filters
 
-Dashboards → "Harbor since the release (Session 6)" → on each widget, edit → add the filters → save. Every widget:
-**Environment = production** first. Each widget's description repeats its list.
+Dashboards → "Harbor since the release (Session 6)" → on each widget, edit → add the filters → save. A filter is
+Metadata, then the key typed exactly, `=`, the value: a typo gives no data and no error. Each widget's description
+repeats its list. The widget editor has no environment filter, so the widgets count development runs too (about a
+tenth of Harbor's traffic, more once members send their own requests); for production-only numbers use Traces or
+the MCP.
 
-| Widget | Filters, after Environment = production | Grouped by |
+| Widget | Filters | Grouped by |
 | --- | --- | --- |
-| Harbor: searches per request, v3 | metadata `netra.tenant_id` = harbor; metadata `agent_version` = v3 | `research.searches` |
-| Harbor: searches per request, v4 | metadata `netra.tenant_id` = harbor; metadata `agent_version` = v4 | `research.searches` |
+| Requests with 5 searches, v3 | metadata `research.searches` = 5; metadata `agent_version` = v3 | brand (tenant) |
+| Requests with 5 searches, v4 | metadata `research.searches` = 5; metadata `agent_version` = v4 | brand (tenant) |
 | Research latency by brand | metadata `netra.agent.name` = research; metadata `netra.span.type` = AGENT | brand (tenant) |
 | Harbor research latency, v3 vs v4 | metadata `netra.tenant_id` = harbor; `netra.agent.name` = research; `netra.span.type` = AGENT | `agent_version` |
 | Harbor research latency over time | metadata `netra.tenant_id` = harbor; `netra.agent.name` = research; `netra.span.type` = AGENT | time |
-| Turn latency by brand | none besides the environment | brand (tenant) |
+| Turn latency by brand | none | brand (tenant) |
 
-Saving a widget in the UI can drop its grouping: if a bar chart shows one bar, set Group by again (the table's last
-column) and save. Set the dashboard's time range to Past 30 days. The research filters match two spans
-per turn, the `research` span and the agent run inside it, which last the same time; the averages are not affected.
+The two "5 searches" widgets show one Harbor bar each, and none for Ember or Alder, who never search five times. One
+load: v3 a few, v4 22 of Harbor's 26. **Each chart has its own scale**, so the bars look the same height: read the axis
+out loud. Do not open the Dimension box on "Harbor research latency, v3 vs v4": the editor cannot show a metadata
+grouping and saving it empty leaves one bar. Set the dashboard's time range to Past 30 days (the edit preview starts at
+Past 24 hours and shows nothing). The research filters match two spans per turn, the `research` span and the agent run
+inside it, which last the same time; the averages are not affected.
 
 ## Opening · Maya asks (live)
 
@@ -414,7 +420,7 @@ request about 38 s, then 49.5 (1.3 times). A request costs about $0.003 to $0.01
 
 | What happens | What to do |
 | --- | --- |
-| The dashboards show no jump | Check the filters (Environment = production first) and the time range (Past 30 days). |
+| The dashboards show no jump | Check the filters (keys typed exactly) and the time range (Past 30 days). |
 | A session id finds nothing | Widen the time range; check the Environment filter (`demo-prod` and the traffic are production, the rest development). Still nothing: the project was not loaded, or traces outlived Netra's retention: tell the course owner. |
 | `demo-live`, `demo-prod` or `demo-maya` finds two copies (Groups 6 and 9) | Their leads loaded the earlier recording before the final load: the older copies ask about Owala. Open the Stanley one (the newer). |
 | A participant's Harbor search finds pages | `AGENT_VERSION=v3` in their `.env`. |
