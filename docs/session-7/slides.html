@@ -1613,7 +1613,7 @@ const REFS={
 90:`<h5>The checks for a translated poster</h5>
 <p><b>Ready-made checks</b> come with LaunchKit (<code>launchkit/evals/given_checks.py</code>). A poster came back. The picture was reused, with the English poster's description word for word. The guardrail ran and passed.</p>
 <p><b>Code checks</b> the room writes (<code>launchkit/evals/scorers.py</code>). names_kept: each product name appears exactly as written in English. in_language: each Hindi line has Hindi letters, and a line that is only a product name is allowed. It skips Spanish, because Spanish and English share letters. words_fit: each line fits its box, as place_words reports it.</p>
-<p><b>A judge model with a rubric</b> (<code>evals/judge_questions.yaml</code>). Four yes or no questions. Does each line say the same as its English line? Is any fact, promise or number added or dropped? Is any English word spelled in Hindi letters? Do the headline and the line under it look right on the picture? Only the last question sends the poster image.</p>
+<p><b>A judge model with a rubric</b> (<code>evals/judge_questions.yaml</code>). Four yes or no questions. Does each line say the same as its English line? Is any fact, promise or number added or dropped? Is any English word left, in Latin or Hindi letters? Do the headline and the line under it look right on the picture? Only the last question sends the poster image.</p>
 <h5>Why the language needs both</h5>
 <p>A check for Hindi letters passes an English word written in Hindi letters, such as कैंपफायर for "campfire" in the recorded run of 4 December 2026. A fit check passes an answer that came back in English, because English fits the English boxes.</p>
 <h5>What LaunchKit already checks</h5>
