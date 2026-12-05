@@ -137,11 +137,15 @@ def eval_show(args):
     return 0
 
 
-def _summary(name: str):
+def _summary(name: str, keep: set[str] | None = None):
+    """A run's score. keep: only these case ids, so two runs are scored on the same cases."""
     path = _find(name)
     records = read_run(path)
     judged_path = find_judge(path.stem)
     judged = read_run(judged_path) if judged_path else []
+    if keep is not None:
+        records = [r for r in records if r["case"] in keep]
+        judged = [r for r in judged if r["case"] in keep]
     return path, records, summarize(score_run(records, _cases(), judged))
 
 
@@ -168,8 +172,17 @@ def eval_score(args):
 
 
 def eval_compare(args):
-    path_a, rec_a, a = _summary(args.a)
-    path_b, rec_b, b = _summary(args.b)
+    cases_a = {r["case"] for r in read_run(find_run(args.a))}
+    cases_b = {r["case"] for r in read_run(find_run(args.b))}
+    shared = cases_a & cases_b
+    if not shared:
+        console.print(f"[red]{args.a} and {args.b} have no case in common[/red]: nothing to compare.")
+        return 1
+    path_a, rec_a, a = _summary(args.a, shared)
+    path_b, rec_b, b = _summary(args.b, shared)
+    if shared != cases_a | cases_b:
+        left_out = ", ".join(sorted((cases_a | cases_b) - shared))
+        console.print(f"compared on the {len(shared)} cases both runs have. Left out: {left_out}", highlight=False)
     console.print(f"[bold]A[/bold] {path_a.stem}: {_facts_line(rec_a)}", highlight=False)
     console.print(f"[bold]B[/bold] {path_b.stem}: {_facts_line(rec_b)}\n", highlight=False)
     table = Table("check", "slice", f"A {path_a.stem}", f"B {path_b.stem}", "change", "")
