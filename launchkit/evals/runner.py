@@ -68,11 +68,12 @@ def runs_dir(settings=default_settings) -> Path:
 
 
 def find_run(name: str, settings=default_settings) -> Path:
-    """A run by file path, by name in evals/runs/ (the recorded runs), or by name in data/evals/ (your own runs)."""
-    for path in (Path(name), RECORDED_DIR / f"{name}.jsonl", runs_dir(settings) / f"{name}.jsonl"):
+    """A run by file path, by name in data/evals/ (your own runs), or by name in evals/runs/ (the recorded runs).
+    Your own run comes first, so a live run named like a recorded one (no-skill, skill, shorter) is the one used."""
+    for path in (Path(name), runs_dir(settings) / f"{name}.jsonl", RECORDED_DIR / f"{name}.jsonl"):
         if path.is_file():
             return path
-    raise FileNotFoundError(f"no run called {name!r} in {RECORDED_DIR.relative_to(ROOT)} or {runs_dir(settings)}")
+    raise FileNotFoundError(f"no run called {name!r} in {runs_dir(settings)} or {RECORDED_DIR.relative_to(ROOT)}")
 
 
 def read_run(path: Path) -> list[dict]:
