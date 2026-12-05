@@ -1775,7 +1775,7 @@ const HANDSON={
   "Fix 1: LAUNCHKIT_FIT_FLOOR=0.85 uv run launchkit eval run --skill on --times 3 --cases spanish --name shrink",
   "Fix 2 is ready-made, and the room writes no code: uv run launchkit eval run --skill shorter --times 3 --cases spanish --name shorter. A recorded run is in evals/runs/shorter.jsonl.",
   "Judge each new run (uv run launchkit eval judge shorter), then compare: uv run launchkit eval compare skill shorter.",
-  "Our run, 4 Dec: of the 16 Spanish posters that spill with no skill and with version 3, the 85% floor makes 11 fit. With fix 2 the Spanish words fit in 6 of 8 (0 of 8 with version 3), but the judge says the meaning is the same in only 5 of 8 (8 of 8). Example: \"Up Before Dawn\" became \"Amanecer\", which means only \"dawn\"."
+  "Our run, 4 Dec: of the 16 Spanish posters that spill with no skill and with version 3, the 85% floor makes 10 fit. With fix 2 the Spanish words fit in 6 of 8 (0 of 8 with version 3), but the judge says the meaning is the same in only 5 of 8 (8 of 8). Example: \"Up Before Dawn\" became \"Amanecer\", which means only \"dawn\"."
  ],
  "160": [
   "Build, prompt card 8. Add the gate to launchkit eval compare. It reads the limits in evals/gate.yaml, checks each limit for the whole run and for each language, and exits with code 1 when a limit breaks. Each check may not fall below the baseline's worst try.",
