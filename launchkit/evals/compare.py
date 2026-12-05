@@ -148,8 +148,9 @@ def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
     for check, limit in limits.items():
         slices_b = b.get(check, {}).get("slices", {})
         if not slices_b.get("all", (0, 0))[1]:
-            broken.append(f"{check}: no results in the new run")
-            continue
+            if a.get(check, {}).get("slices", {}).get("all", (0, 0))[1]:
+                broken.append(f"{check}: no results in the new run")
+            continue  # no results in either run, e.g. in_language on Spanish only: nothing to hold
         for key in ["all"] + sorted(k for k in slices_b if k.startswith("language: ")):
             pb, nb = slices_b.get(key, (0, 0))
             if not nb:
