@@ -9,9 +9,17 @@ from launchkit.evals.cases import load_cases, pick
 from launchkit.evals.compare import compare, pct, run_facts, score_run, summarize
 from launchkit.evals.judge import LABELS_FILE, agreement, find_judge, judge_run, load_labels, load_questions, model_asker
 from launchkit.evals.runner import find_run, read_run, run_cases
-from launchkit.settings import settings
+from launchkit.settings import ROOT, settings
 
 console = Console(soft_wrap=True)
+
+
+def _find(name: str):
+    """find_run, and say which file it read: your own run in data/evals/ wins over a recorded run of the same name."""
+    path = find_run(name)
+    shown = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+    console.print(f"[dim]reading {shown}[/dim]", highlight=False)
+    return path
 
 
 def add_eval_parser(sub):
@@ -72,7 +80,7 @@ def eval_judge(args):
     if not questions:
         console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write the yes/no questions first (step 4).")
         return 1
-    path = find_run(args.run)
+    path = _find(args.run)
     records = read_run(path)
     if args.cases:
         keep = {c.id for c in pick(list(_cases().values()), args.cases)}
@@ -120,7 +128,7 @@ def side_by_side(records: list[dict]) -> list[str]:
 
 
 def eval_show(args):
-    records = read_run(find_run(args.run))
+    records = read_run(_find(args.run))
     if args.cases:
         keep = {c.id for c in pick(list(_cases().values()), args.cases)}
         records = [r for r in records if r["case"] in keep]
@@ -130,7 +138,7 @@ def eval_show(args):
 
 
 def _summary(name: str):
-    path = find_run(name)
+    path = _find(name)
     records = read_run(path)
     judged_path = find_judge(path.stem)
     judged = read_run(judged_path) if judged_path else []
