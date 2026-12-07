@@ -53,7 +53,7 @@ def test_runner_saves_every_chat(settings):
 
 
 def test_skill_off_is_not_offered(settings):
-    """With the skill off, the translation skill is not offered to the agent; with it on, version 3 is; with v2, version 2 is"""
+    """With the skill off, the translation skill is not offered to the agent; with it on, version 3 is; with shorter, the shorter version is"""
     from dataclasses import replace
 
     from launchkit.agents import main_agent
@@ -71,12 +71,12 @@ def test_skill_off_is_not_offered(settings):
         run_cases(h1, times=1, skill="off", name="off", settings=settings, model=GoodModel())
         run_cases(h1, times=1, skill="on", name="on", settings=replace(settings, skills_off=()), model=GoodModel())
         on = seen[-1]
-        run_cases(h1, times=1, skill="v2", name="v2", settings=replace(settings, skills_off=()), model=GoodModel())
+        run_cases(h1, times=1, skill="shorter", name="shorter", settings=replace(settings, skills_off=()), model=GoodModel())
     finally:
         main_agent.Catalogue = original
     assert TRANSLATION_SKILL not in seen[0] and TRANSLATION_SKILL in on
     assert "Translate the three lines first" in on[TRANSLATION_SKILL], "on is version 3"
-    assert "Translate them. Say the same thing" in seen[-1][TRANSLATION_SKILL], "v2 is the earlier version, under the same name"
+    assert "Call check_fit with the translated headline" in seen[-1][TRANSLATION_SKILL], "shorter is another version, under the same name"
 
 
 def test_given_checks():
@@ -170,7 +170,7 @@ def test_compare_marks_noise(monkeypatch):
 
 
 def test_room_checks_written():
-    """The code checks are written (step 4): names_kept, in_language and words_fit pass a good translation and fail a broken one"""
+    """The code checks are written (step 3): names_kept, in_language and words_fit pass a good translation and fail a broken one"""
     hindi, spanish = cases_by_id()["h1-hindi"], cases_by_id()["h1-spanish"]
     good = Answer.from_record(record("h1-hindi", 1, "Tidal, 24 घंटे ठंडा"))
     broken = Answer.from_record(record("h1-hindi", 1, "टाइडल, 24 घंटे ठंडा"))
@@ -238,10 +238,10 @@ def test_refusing_a_banned_claim_is_not_a_failure():
 
 
 def test_room_gate_built():
-    """The gate is built (step 8): a run that drops below the baseline is blocked, and one that holds is let through"""
+    """The gate is built (the release gate): a run that drops below the baseline is blocked, and one that holds is let through"""
     from launchkit.evals import compare as cmp
 
-    assert hasattr(cmp, "gate"), "Step 8: build gate(a, b, limits) in launchkit/evals/compare.py"
+    assert hasattr(cmp, "gate"), "The release gate: build gate(a, b, limits) in launchkit/evals/compare.py"
     a = {"names_kept": {"slices": {"all": (13, 18)}, "spread": (0.5, 0.83)}, "gets_a_poster": {"slices": {"all": (18, 18)}}}
     b = {"names_kept": {"slices": {"all": (7, 18)}}, "gets_a_poster": {"slices": {"all": (17, 18)}}}
     limits = {"names_kept": "not_below_worst_try", "gets_a_poster": 0.9}

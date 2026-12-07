@@ -147,14 +147,14 @@ def run_chat(case: Case, attempt: int, run: str, skill: str, model_label: str, s
 
 def run_cases(cases: list[Case], *, times: int, skill: str, name: str | None = None, settings=default_settings, model=None, on_record=None) -> Path:
     """Every case, `times` times. skill is "off", "on" (version 3), or an earlier version kept in
-    skills/translate_poster/versions/, e.g. "v2". Returns the run file; each try is appended as it finishes."""
+    skills/translate_poster/versions/, e.g. "shorter". Returns the run file; each try is appended as it finishes."""
     from launchkit.agents.main_agent import run_main
 
     if skill not in ("off", "on") and not (SKILLS_DIR / TRANSLATION_SKILL / "versions" / f"{skill}.md").is_file():
         raise ValueError(f"skill is 'off', 'on' or a version in skills/{TRANSLATION_SKILL}/versions/, not {skill!r}")
     off = tuple(s for s in settings.skills_off if s != TRANSLATION_SKILL)
     versions = {k: v for k, v in settings.skill_versions.items() if k != TRANSLATION_SKILL}
-    if skill not in ("off", "on"):  # an earlier version, e.g. v2: skills/translate_poster/versions/v2.md
+    if skill not in ("off", "on"):  # another version, e.g. shorter: skills/translate_poster/versions/shorter.md
         versions[TRANSLATION_SKILL] = skill
     current = replace(settings, skills_off=off + ((TRANSLATION_SKILL,) if skill == "off" else ()), skill_versions=versions)
     name = name or f"{datetime.now():%Y%m%d-%H%M%S}-skill-{skill}"

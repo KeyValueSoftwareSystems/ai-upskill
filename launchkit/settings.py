@@ -42,7 +42,7 @@ class Settings:
     budgets: dict = field(default_factory=lambda: {"rules": 1500, "task": 700, "facts": 1500, "history": 2000})
     # place_words: the smallest size a line that spills may shrink to, as a share of the brand's size. 1.0: no shrink.
     fit_floor: float = field(default_factory=lambda: float(_env("LAUNCHKIT_FIT_FLOOR", "1.0")))
-    # Session 7, step 8: an earlier version of a skill in place of its skill.md, e.g. LAUNCHKIT_SKILL_VERSIONS=translate_poster=v2
+    # Session 7: another version of a skill in place of its skill.md, e.g. LAUNCHKIT_SKILL_VERSIONS=translate_poster=shorter
     skill_versions: dict = field(default_factory=lambda: dict(p.split("=", 1) for p in _env("LAUNCHKIT_SKILL_VERSIONS", "").split(",") if "=" in p))
     # Session 7: skills the main agent is not offered, comma-separated. The eval runs the same cases with a skill off and on.
     skills_off: tuple = field(default_factory=lambda: tuple(s.strip() for s in _env("LAUNCHKIT_SKILLS_OFF", "").split(",") if s.strip()))
