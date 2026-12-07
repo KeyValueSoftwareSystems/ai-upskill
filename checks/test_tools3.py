@@ -95,3 +95,18 @@ def test_each_voice_over_gets_its_own_file(settings):
     speak = make_text_to_speech(settings, ToolsModel())
     first, second = speak("Cold at the summit.")["file"], speak("Cold on the train.")["file"]
     assert first != second and "voice-over" in first
+
+
+def test_the_words_go_on_the_attached_photo(settings, trace, request_for, monkeypatch):
+    """A shoot photo and poster words in one turn: the picture tools work on the photo, and the words still go on it.
+    No second picture is made."""
+    from launchkit.adapters.fakes import HARBOR_SPEC, ToolsModel
+    from launchkit.agents import main_agent
+
+    poster = main_agent.MainTurn(kind="poster", spec=main_agent.PosterSpec(**HARBOR_SPEC))
+    monkeypatch.setattr(main_agent, "main_turn", lambda content: poster)
+    monkeypatch.setattr(main_agent, "checked_spec", lambda spec, *args: spec)
+    result = run_main(request_for(text="Use our shoot photo for the story size."), settings=settings, model=ToolsModel(), trace=trace, approve=NO, attach=[SHOOT_PHOTO])
+    assert trace.tool_calls("crop") and trace.tool_calls("generate_image") == []
+    words = [e for e in trace.events if e.kind == "words"]
+    assert len(words) == 1 and result.kept and result.kept[0].exists()

@@ -243,9 +243,12 @@ def _run_main(req: Request, *, settings=default_settings, model=None, trace: Tra
     if turn.kind == "poster" and turn.spec is not None:
         turn.spec = checked_spec(turn.spec, agent, session, req, ws, model, trace, result)
     result.spec = turn.spec
-    if turn.spec is not None and not any(trace.tool_calls(name) for name in PICTURE_WORK):
+    if turn.spec is not None:
         before = pictures.last_poster()
-        kept = make_picture(turn.spec, catalogue, trace, pictures, settings, ws, files)
+        if any(trace.tool_calls(name) for name in PICTURE_WORK):
+            kept = keep_worked_picture(turn.spec, pictures, trace)  # the picture tools ran: draw no second picture
+        else:
+            kept = make_picture(turn.spec, catalogue, trace, pictures, settings, ws, files)
         placed = put_words_on(turn.spec, before, pictures, files, settings, trace, model)
         if placed is not None:
             result.kept.append(placed)
@@ -380,6 +383,18 @@ def put_words_on(spec: PosterSpec, before: dict | None, pictures: Pictures, file
 
 # A turn that already made or reworked a picture keeps it: the harness makes one only for a poster with none.
 PICTURE_WORK = ("generate_image", "centre_crop", "crop", "expand_canvas", "scale", "describe_image")
+
+
+def keep_worked_picture(spec: PosterSpec, pictures: Pictures, trace: Trace) -> Path | None:
+    """The picture tools already ran in this turn, on an attached photo or on a picture the agent made. That picture is
+    the poster's, so place_words has a picture to draw on and no second picture is made. The sizes stay sizes."""
+    given = [i for i in pictures.all() if i["by"] != "size"]
+    if not given:
+        return None
+    picture = Path(given[-1]["file"])
+    trace.picture("kept", file=str(picture), reason="the picture tools worked on this picture in this turn, so the poster uses it")
+    pictures.mark_poster(picture, spec.image_prompt)
+    return picture
 
 
 def make_picture(spec: PosterSpec, catalogue: Catalogue, trace: Trace, pictures: Pictures | None = None, settings=None, ws=None, files=None) -> Path | None:
