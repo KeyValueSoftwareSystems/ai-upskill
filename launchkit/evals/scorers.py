@@ -1,7 +1,7 @@
 """The code checks. Each one takes a case and LaunchKit's answer to turn 2, and returns True (pass), False (fail) or
 None (the check does not apply to this case).
 
-Step 4 of the hands-on: write the three checks below. Each fault from step 3 that code can decide, with no reader,
+Step 3 of the hands-on: write the three checks below. Each fault from step 2 that code can decide, with no reader,
 becomes one function here. A check you have not written yet shows as "not written" in the score, not as a fail.
 
     case.names            the product names that must stay as written in English, e.g. ("Tidal",)

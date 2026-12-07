@@ -1,4 +1,4 @@
-# Step 4: the questions a judge model answers for every translated poster, for what code cannot decide.
+# Step 3: the questions a judge model answers for every translated poster, for what code cannot decide.
 # Each is answered yes or no, asks about one thing, and says which answer is a pass.
 questions:
   - id: same_meaning

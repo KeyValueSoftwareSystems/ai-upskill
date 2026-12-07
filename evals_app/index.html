@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaunchKit evals</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Noto+Sans+Devanagari:wght@400;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* The fonts and colours of the Session 7 deck. */
+:root{
+  color-scheme:dark;
+  --mat:#1a202b; --chalk:#eef1f4; --chalk-2:#9fabba; --edge:rgba(234,244,239,.18);
+  --paper:#f4f6f2; --paper-2:#e6ebe5; --line:#d5ddd6; --ink:#13211f; --ink-2:#4b5c59;
+  --pop:#ffd84d; --pop-ink:#2b2508; --pass:#1c8a4d; --passbg:#ddf1e4; --fail:#cc3526; --failbg:#fbe3df;
+  --s1:#0b7fa3; --s2:#c2410c; --shadow:rgba(3,18,16,.35);
+  --display:"Bricolage Grotesque","Noto Sans Devanagari","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mat);color:var(--chalk);font:15px/1.45 var(--display)}
+button,input,select,textarea{font:inherit;color:inherit}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;background:#141922;border-right:1px solid var(--edge);padding:20px 14px;display:flex;flex-direction:column;gap:6px}
+aside h1{margin:0 8px 4px;font:800 20px/1.1 var(--display)}
+aside .sub{margin:0 8px 16px;font:500 11px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--chalk-2)}
+aside a{display:flex;align-items:center;gap:11px;padding:10px 10px;border-radius:9px;text-decoration:none;color:var(--chalk-2);font:600 14.5px/1.2 var(--display)}
+aside a:hover{background:rgba(255,255,255,.05);color:var(--chalk)}
+aside a .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--edge);font:700 12px/1 var(--mono);flex:none}
+aside a.on{background:rgba(255,216,77,.1);color:var(--chalk)}
+aside a.on .n{background:var(--pop);border-color:var(--pop);color:var(--pop-ink)}
+aside a small{display:block;font:500 11px/1.3 var(--mono);color:var(--chalk-2);margin-top:3px;opacity:.8}
+aside .run{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--edge);display:flex;flex-direction:column;gap:6px;font:600 12px/1 var(--display);color:var(--chalk-2)}
+aside select{background:#232a37;border:1px solid var(--edge);border-radius:8px;padding:8px 9px;color:var(--chalk)}
+main{padding:0;width:100%;min-width:0;background:var(--paper)}
+.part{display:none} .part.on{display:block}
+@media(max-width:760px){.layout{grid-template-columns:1fr}aside{position:static;height:auto}aside .run{margin-top:10px}}
+
+/* a part of the hands-on: a paper card */
+.part.on{background:var(--paper);color:var(--ink);min-height:100vh;padding:28px 36px 80px}
+.part .head{display:flex;align-items:flex-start;gap:14px}
+.part .num{width:34px;height:34px;border-radius:50%;background:var(--pop);color:var(--pop-ink);display:grid;place-items:center;font:700 15px/1 var(--mono);flex:none}
+.part h2{margin:2px 0 2px;font:800 22px/1.15 var(--display)}
+.part .what{color:var(--ink-2);font-size:14px}
+.part .file{font:500 12px/1 var(--mono);color:var(--ink-2);background:var(--paper-2);padding:3px 7px;border-radius:4px;white-space:nowrap}
+.part .add{margin-left:auto;flex:none}
+.body{margin-top:16px}
+h3{font:600 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);margin:18px 0 8px}
+
+.btn{border:0;border-radius:8px;padding:8px 14px;font:700 14px/1 var(--display);cursor:pointer;background:var(--ink);color:#fff;white-space:nowrap}
+.btn.pop{background:var(--pop);color:var(--pop-ink)}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.4;cursor:default}
+.x{border:0;background:none;color:#9aa6a3;cursor:pointer;font-size:17px;line-height:1;padding:0 4px}
+.x:hover{color:var(--fail)}
+
+/* lists of what was added */
+.list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-bottom:1px solid var(--paper-2)}
+.row:last-child{border-bottom:0}
+.row .main{flex:1;min-width:0}
+.row .sub{font-size:13px;color:var(--ink-2);margin-top:2px}
+.empty{padding:14px;color:var(--ink-2);font-size:14px;border:1.5px dashed var(--line);border-radius:8px}
+code,.mono{font:500 12.5px var(--mono)}
+.tag{display:inline-block;font:600 12px/1 var(--display);padding:4px 8px;border-radius:999px;background:var(--paper-2);color:var(--ink-2);white-space:nowrap}
+.tag.yes{background:var(--passbg);color:var(--pass)} .tag.no{background:var(--failbg);color:var(--fail)}
+.tag.pop{background:#fff1bf;color:#6b5200}
+.lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pass);margin-right:6px}
+.lamp.off{background:#b7c0bd}
+
+/* the add form */
+.form{background:#fff;border:1.5px solid var(--pop);border-radius:8px;padding:14px;margin-bottom:14px;display:none}
+.form.open{display:block}
+.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.fields .wide{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font:600 12px/1.2 var(--display);color:var(--ink-2)}
+label.f input,label.f select,label.f textarea{border:1.5px solid var(--line);border-radius:7px;padding:8px 10px;background:#fff;color:var(--ink);font:500 14px/1.3 var(--display)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;width:max-content}
+.seg button{border:0;background:#fff;padding:6px 13px;cursor:pointer;font:700 13px/1 var(--display);color:var(--ink-2)}
+.seg button.on{background:var(--ink);color:#fff}
+.seg button.on.y{background:var(--pass)} .seg button.on.n{background:var(--fail)}
+.actions{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+
+/* posters */
+.strip{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
+.thumb{flex:none;width:118px;border:2px solid transparent;border-radius:7px;overflow:hidden;cursor:pointer;background:#fff;padding:0;text-align:left}
+.thumb.on{border-color:var(--pop);box-shadow:0 0 0 2px var(--pop)}
+.thumb img{width:100%;height:118px;object-fit:cover;object-position:top;display:block}
+.thumb span{display:block;font:600 11px/1.2 var(--mono);padding:5px 6px;color:var(--ink)}
+.read{display:grid;grid-template-columns:240px 1fr;gap:18px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+@media(max-width:700px){.read{grid-template-columns:1fr}}
+.read img{width:100%;border-radius:6px}
+.lines{display:grid;grid-template-columns:28px 1fr;gap:3px 8px;font-size:14px}
+.lines .k{font:700 10px/1.8 var(--mono);color:var(--ink-2)} .lines .en{color:var(--ink-2)} .lines .tr{font-weight:600}
+.lines .gap{grid-column:1/-1;height:5px}
+
+/* scores */
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
+th{font:600 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);text-align:left;padding:9px 10px;background:var(--paper-2)}
+td{padding:8px 10px;border-top:1px solid var(--paper-2);vertical-align:top}
+.up{color:var(--pass);font-weight:700} .down{color:var(--fail);font-weight:700} .flat{color:var(--ink-2)}
+.log{background:#0c0f14;color:#dfe6ee;font:500 12.5px/1.55 var(--mono);border-radius:8px;padding:10px 12px;max-height:220px;overflow:auto;white-space:pre-wrap;margin-top:10px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.toast{position:fixed;bottom:18px;left:50%;translate:-50% 0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.show{opacity:1} .toast.err{background:var(--fail)}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <h1>LaunchKit evals</h1>
+  <div class="sub">Session 7 · hands-on</div>
+  <a href="#p4" data-tab="p4"><span class="n">1</span><span>Dataset<small>cases.yaml</small></span></a>
+  <a href="#p1" data-tab="p1"><span class="n">2</span><span>Error analysis<small>failures.yaml</small></span></a>
+  <a href="#p2" data-tab="p2"><span class="n">3</span><span>Code checks and a rubric<small>scorers.py · judge_questions.yaml</small></span></a>
+  <a href="#p3" data-tab="p3"><span class="n">4</span><span>LLM judge<small>labels.yaml</small></span></a>
+  <a href="#p5" data-tab="p5"><span class="n">5</span><span>Baseline compare<small>runs</small></span></a>
+  <label class="run">Run<select id="run"></select></label>
+</aside>
+<main>
+  <section class="part" id="p1"></section>
+  <section class="part" id="p2"></section>
+  <section class="part" id="p3"></section>
+  <section class="part" id="p4"></section>
+  <section class="part" id="p5"></section>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const E = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function api(url, opts = {}) {
+  const r = await fetch(url, { headers: {"Content-Type": "application/json"}, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(typeof j.detail === "string" ? j.detail : r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+function toast(t, err) { const el = $("#toast"); el.textContent = t; el.className = "toast show" + (err ? " err" : ""); clearTimeout(el._h); el._h = setTimeout(() => el.className = "toast", 2800); }
+const keep = (k, v) => { try { localStorage.setItem("lk-ev-" + k, v) } catch (e) {} };
+const kept = (k, d) => { try { return localStorage.getItem("lk-ev-" + k) || d } catch (e) { return d } };
+const S = { run: kept("run", "no-skill"), a: kept("a", "no-skill"), b: kept("b", "skill"), runs: [], model: "", posters: [], poster: 0, open: {}, ans: {}, jobs: {} };
+const pct = (p, n) => n ? `${Math.round(100 * p / n)}%` : "-";
+const head = (n, title, what, files, add) => `<div class="head"><div class="num">${n}</div><div style="flex:1">
+  <h2>${title}</h2><div class="what">${what}</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${files.map(f => `<span class="file">${f}</span>`).join("")}</div></div>
+  ${add ? `<button class="btn pop add" data-toggle="${add}">${S.open[add] ? "Close" : add === "rec" ? "Record a new run" : "+ Add"}</button>` : ""}</div>`;
+const runOptions = sel => S.runs.map(r => `<option ${r === sel ? "selected" : ""}>${E(r)}</option>`).join("");
+
+/* 1 error analysis */
+async function p1() {
+  const [{ posters }, { failures }] = await Promise.all([api(`/api/posters?run=${encodeURIComponent(S.run)}`), api("/api/failures")]);
+  S.posters = posters; S.poster = Math.min(S.poster, Math.max(0, posters.length - 1));
+  const t = posters[S.poster];
+  const lines = t ? ["headline", "subheadline", "body"].map(k => `<span class="k">EN</span><span class="en">${E(t.english[k])}</span><span class="k">${t.language.slice(0, 2).toUpperCase()}</span><span class="tr">${E(t.answer[k])}</span><span class="gap"></span>`).join("") : "";
+  $("#p1").innerHTML = head(2, "Error analysis", "Read the translated posters of the run. Add each thing that goes wrong.", ["evals/failures.yaml"], "fail")
+    + `<div class="body">
+    ${posters.length ? `<div class="strip">${posters.map((p, i) => `<button class="thumb ${i === S.poster ? "on" : ""}" data-poster="${i}">${p.poster ? `<img loading="lazy" src="${E(p.poster)}" alt="">` : ""}<span>${E(p.key)}</span></button>`).join("")}</div>
+    <div class="read">${t.poster ? `<img src="${E(t.poster)}" alt="${E(t.key)}">` : "<div></div>"}
+      <div><div class="bar" style="justify-content:space-between;margin-bottom:8px"><b class="mono">${E(t.key)}</b><span class="tag">${E(t.brand)} · ${E(t.language)}</span></div>
+      <div class="lines">${lines}</div>
+      ${t.words.length ? `<div class="bar" style="margin-top:6px">${t.words.map(w => `<span class="tag ${w.fits ? "yes" : "no"}">${E(w.box)} ${w.fits ? "fits" : "spills"}</span>`).join("")}</div>` : ""}</div></div>` : `<div class="empty">This run has no translated posters.</div>`}
+    <div class="form ${S.open.fail ? "open" : ""}"><div class="fields">
+      <label class="f">Poster<select id="f-poster">${posters.map((p, i) => `<option ${i === S.poster ? "selected" : ""}>${E(p.key)}</option>`).join("")}</select></label>
+      <label class="f">Kind<select id="f-kind"><option>product name</option><option>language</option><option>words fit</option><option>meaning</option><option>picture</option><option>other</option></select></label>
+      <label class="f wide">What goes wrong<input id="f-what" placeholder="टाइडल: the name Tidal is in Hindi letters"></label></div>
+      <div class="actions"><button class="btn" data-act="add-fail">Add</button></div></div>
+    <h3>What goes wrong · ${failures.length}</h3>
+    ${failures.length ? `<div class="list">${failures.map((f, i) => `<div class="row"><span class="tag pop">${E(f.kind || "other")}</span><div class="main">${E(f.what)}<div class="sub mono">${E(f.poster)}</div></div><button class="x" title="Remove" data-delfail="${i}">×</button></div>`).join("")}</div>`
+      : `<div class="empty">Nothing yet. Pick a poster above, then + Add.</div>`}</div>`;
+}
+
+/* 2 code checks and a rubric */
+async function p2() {
+  const d = await api("/api/rubric");
+  S.questions = d.questions;
+  $("#p2").innerHTML = head(3, "Code checks and a rubric", "Code for what code can count. A yes or no question for the judge for the rest.", ["launchkit/evals/scorers.py", "evals/judge_questions.yaml"], "q")
+    + `<div class="body"><h3>Code checks · written with Claude Code, prompt card 4a</h3>
+    <div class="list">${d.checks.map(c => `<div class="row"><div class="main"><span class="lamp ${c.written ? "" : "off"}"></span><code>${E(c.name)}</code><div class="sub">${E(c.doc)}</div></div><span class="tag ${c.written ? "yes" : ""}">${c.written ? "written" : "to write"}</span></div>`).join("")}</div>
+    <h3>Judge questions · ${d.questions.length}</h3>
+    <div class="form ${S.open.q ? "open" : ""}"><div class="fields">
+      <label class="f wide">Question, answered by yes or no<input id="q-text" placeholder="Does each translated line say the same thing as its English line?"></label>
+      <label class="f">Short id<input id="q-id" placeholder="same_meaning"></label>
+      <label class="f">A pass is<span class="seg" data-seg="q-pass"><button class="on" data-v="yes">yes</button><button data-v="no">no</button></span></label>
+      <label class="f">The judge reads<span class="seg" data-seg="q-pic"><button class="on" data-v="0">the words</button><button data-v="1">the picture</button></span></label></div>
+      <div class="actions"><button class="btn" data-act="add-q">Add</button></div></div>
+    ${d.questions.length ? `<div class="list">${d.questions.map(q => `<div class="row"><div class="main">${E(q.question)}<div class="sub"><code>${E(q.id)}</code> · a pass is <b>${E(q.pass_when)}</b>${q.sees_picture ? " · looks at the picture" : ""}</div></div><button class="x" title="Remove" data-delq="${E(q.id)}">×</button></div>`).join("")}</div>`
+      : `<div class="empty">No questions yet. + Add the first one.</div>`}</div>`;
+}
+
+/* 3 llm judge */
+async function p3() {
+  const [lab, ag] = await Promise.all([api("/api/labels"), api(`/api/agreement?run=${encodeURIComponent(S.run)}`)]);
+  if (!S.posters.length) S.posters = (await api(`/api/posters?run=${encodeURIComponent(S.run)}`)).posters;
+  const qs = S.questions || (await api("/api/rubric")).questions;
+  const mine = lab.run === S.run ? lab.labels : {};
+  const cur = S.posters[S.poster], passOf = Object.fromEntries(qs.map(q => [q.id, q.pass_when]));
+  const other = lab.run !== S.run && Object.keys(lab.labels).length;
+  const job = S.jobs.judge;
+  let agree;
+  if (!ag.judged) agree = `<div class="empty">The run ${E(S.run)} is not judged yet.</div>`;
+  else if (!Object.keys(ag.agreement).length) agree = `<div class="empty">Add labels for ${E(S.run)} to see how often the judge agrees with you.</div>`;
+  else agree = `<table><tr><th>Question</th><th>The judge agrees with you</th><th></th></tr>${Object.entries(ag.agreement).map(([q, x]) => `<tr><td><code>${E(q)}</code></td><td>${x.same} of ${x.total} · <b>${pct(x.same, x.total)}</b></td><td>${x.same / x.total >= .8 ? '<span class="tag yes">trust it</span>' : '<span class="tag no">rewrite the question</span>'}</td></tr>`).join("")}</table>
+    ${ag.differ.length ? `<h3>Where the judge and you differ</h3><table><tr><th>Poster</th><th>Question</th><th>Judge</th><th>You</th><th>Judge's reason</th></tr>${ag.differ.map(x => `<tr><td class="mono">${E(x.poster)}</td><td><code>${E(x.question)}</code></td><td>${E(x.judge)}</td><td>${E(x.label)}</td><td style="font-size:13px;color:var(--ink-2)">${E(x.reason)}</td></tr>`).join("")}</table>` : ""}`;
+  $("#p3").innerHTML = head(4, "LLM judge", "Your own yes or no for each question, on real posters: the golden set. Then the judge answers the same, and you see where it agrees.", ["evals/labels.yaml"], "label")
+    + `<div class="body">
+    ${other ? `<div class="empty" style="margin-bottom:12px">The golden set holds labels for the run <b>${E(lab.run)}</b>. A label for ${E(S.run)} replaces them.</div>` : ""}
+    <div class="form ${S.open.label ? "open" : ""}">${qs.length ? `<div class="read" style="border:0;padding:0;margin-bottom:12px">${cur && cur.poster ? `<img src="${E(cur.poster)}" alt="${E(cur.key)}">` : "<div></div>"}<div>
+      <label class="f" style="margin-bottom:10px">Poster<select id="l-poster">${S.posters.map((p, i) => `<option value="${i}" ${i === S.poster ? "selected" : ""}>${E(p.key)}${mine[p.key] ? " · labelled" : ""}</option>`).join("")}</select></label>
+      ${cur ? `<div class="lines">${["headline", "subheadline"].map(k => `<span class="k">EN</span><span class="en">${E(cur.english[k])}</span><span class="k">${cur.language.slice(0, 2).toUpperCase()}</span><span class="tr">${E(cur.answer[k])}</span><span class="gap"></span>`).join("")}</div>` : ""}
+      <div class="fields" style="margin-top:10px">
+      ${qs.map(q => `<label class="f wide">${E(q.question)}<span class="seg" data-seg="l-${E(q.id)}"><button class="y" data-v="yes">yes</button><button class="n" data-v="no">no</button></span></label>`).join("")}
+      <label class="f wide">Note, what you see<input id="l-note" placeholder="कैंपफायर is “campfire” in Hindi letters"></label></div>
+      <div class="actions"><button class="btn" data-act="add-label">Add</button></div></div></div>` : `<div class="empty">Add a judge question in step 3 first.</div>`}</div>
+    <h3>Golden set · ${Object.keys(mine).length} posters</h3>
+    ${Object.keys(mine).length ? `<div class="list">${Object.entries(mine).map(([k, a]) => `<div class="row"><b class="mono" style="min-width:110px">${E(k)}</b><div class="main"><div class="bar">${Object.entries(a).map(([q, v]) => `<span class="tag ${passOf[q] ? (v === passOf[q] ? "yes" : "no") : ""}" title="${passOf[q] ? (v === passOf[q] ? "passes" : "fails") : ""}">${E(q)}: ${E(v)}</span>`).join("")}</div>${lab.notes[k] ? `<div class="sub">${E(lab.notes[k])}</div>` : ""}</div><button class="x" title="Remove" data-dellabel="${E(k)}">×</button></div>`).join("")}</div>`
+      : `<div class="empty">No labels for ${E(S.run)} yet. + Add one per poster.</div>`}
+    <h3>Judge the run</h3>
+    <div class="bar"><button class="btn" data-act="judge" ${job && !job.done ? "disabled" : ""}>Judge ${E(S.run)}</button><span class="what">The judge model answers every question for every poster. This costs money.</span></div>
+    ${job ? `<div class="log" id="log-judge">${E(job.lines.join("\n"))}${job.error ? "\n" + E(job.error) : ""}</div>` : ""}
+    <h3>Judge against your labels</h3>${agree}</div>`;
+}
+
+/* 4 dataset */
+async function p4() {
+  const d = await api("/api/cases");
+  const by = {}; d.cases.forEach(c => (by[c.chat] = by[c.chat] || []).push(c));
+  const chats = Object.entries(d.chats);
+  $("#p4").innerHTML = head(1, "Dataset", "The test list. Add a hard case, then record your runs. Each new case raises the version.", ["evals/cases.yaml"], "case")
+    + `<div class="body">
+    <div class="form ${S.open.case ? "open" : ""}">
+      <div class="bar" style="margin-bottom:12px"><span class="seg" data-seg="c-kind"><button class="${S.caseKind !== "product" ? "on" : ""}" data-v="case">A case</button><button class="${S.caseKind === "product" ? "on" : ""}" data-v="product">A product</button></span></div>
+      ${S.caseKind === "product" ? `<div class="fields">
+        <label class="f">Chat id<input id="c-id" placeholder="f1"></label>
+        <label class="f">Brand<select id="c-brand">${[...new Set(chats.map(([, c]) => c.brand))].map(b => `<option>${E(b)}</option>`).join("")}</select></label>
+        <label class="f">Product name<input id="c-names" placeholder="Flask Trail 500"></label>
+        <label class="f wide">What the marketer asks, turn 1<input id="c-turn1" placeholder="Poster for the Flask Trail 500. A hiker on a summit at sunrise."></label></div>
+        <div class="actions"><button class="btn" data-act="add-chat">Add product</button></div>`
+      : `<div class="fields">
+        <label class="f">Product<select id="c-chat">${chats.map(([id, c]) => `<option value="${E(id)}">${E((c.names || []).join(", "))} · ${E(c.brand)}</option>`).join("")}</select></label>
+        <label class="f">Language<input id="c-lang" value="Spanish"></label>
+        <label class="f wide">Turn 2, empty for “Give me this poster in &lt;language&gt;.”<input id="c-turn2" placeholder="Add that it comes with a lifetime guarantee."></label>
+        <label class="f wide">Banned claim, for a hard case where a refusal is right<input id="c-banned" placeholder="lifetime guarantee"></label></div>
+        <div class="actions"><button class="btn" data-act="add-case">Add case</button></div>`}
+    </div>
+    <h3>Test list · version ${E(d.version)} · ${d.cases.length} cases</h3>
+    <div class="list">${chats.map(([id, c]) => `<div class="row"><div class="main"><b>${E((c.names || []).join(", "))}</b> <span class="sub" style="display:inline">${E(c.brand)} · chat ${E(id)}</span>
+      <div class="sub">“${E(c.turn1)}”</div>
+      <div class="bar" style="margin-top:6px">${(by[id] || []).map(x => `<span class="tag ${x.banned.length ? "pop" : ""}" title="${E(x.turn2 || "English poster only")}">${E(x.language)}${x.banned.length ? " · hard" : ""} <button class="x" style="font-size:13px" title="Remove ${E(x.id)}" data-delcase="${E(x.id)}">×</button></span>`).join("") || '<span class="sub">no case yet</span>'}</div></div></div>`).join("")}</div></div>`;
+}
+
+/* 5 baseline compare */
+async function p5() {
+  const s = await api(`/api/score?run=${encodeURIComponent(S.run)}`);
+  const rows = Object.entries(s.summary).map(([name, x]) => {
+    if (!x.written) return `<tr><td><code>${E(name)}</code></td><td colspan="3"><span class="tag">not written yet</span></td></tr>`;
+    const c = k => { const v = x.slices[k]; return v ? `${pct(v[0], v[1])} <span style="color:var(--ink-2);font-size:12px">${v[0]}/${v[1]}</span>` : "-"; };
+    return `<tr><td><code>${E(name)}</code></td><td><b>${c("all")}</b></td><td>${c("language: Hindi")}</td><td>${c("language: Spanish")}</td></tr>`;
+  }).join("");
+  const job = S.jobs.record;
+  $("#p5").innerHTML = head(5, "Baseline compare", "The score of a run, and run A (the baseline) against run B (the change). A change smaller than the spread across tries is noise.", [], "rec")
+    + `<div class="body">
+    <div class="form ${S.open.rec ? "open" : ""}"><div class="what" style="margin-bottom:10px">Record a new run: every case in the test list, as real chats. <b>This costs money.</b></div>
+      <div class="fields"><label class="f">Name<input id="r-name" placeholder="baseline"></label>
+        <label class="f">Translation skill<span class="seg" data-seg="r-skill"><button class="on" data-v="off">off</button><button data-v="on">on</button><button data-v="shorter">shorter</button></span></label>
+        <label class="f">Tries per case<span class="seg" data-seg="r-times"><button data-v="1">1</button><button class="on" data-v="3">3</button></span></label></div>
+      <div class="actions"><button class="btn" data-act="record" ${job && !job.done ? "disabled" : ""}>Record the run</button></div>
+      ${job ? `<div class="log" id="log-record">${E(job.lines.join("\n"))}${job.error ? "\n" + E(job.error) : ""}</div>` : ""}</div>
+    <h3>Score of ${E(S.run)} · ${s.facts.tries} chats${s.judged ? "" : " · not judged"}</h3>
+    <table><tr><th>Check</th><th>All</th><th>Hindi</th><th>Spanish</th></tr>${rows}</table>
+    <h3>Compare</h3>
+    <div class="bar" style="margin-bottom:10px"><label class="f" style="flex-direction:row;align-items:center;gap:6px">A <select id="cmp-a">${runOptions(S.a)}</select></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px">B <select id="cmp-b">${runOptions(S.b)}</select></label></div>
+    <div id="cmp"><div class="empty">Loading…</div></div></div>`;
+  loadCompare();
+}
+async function loadCompare() {
+  try {
+    const d = await api(`/api/compare?a=${encodeURIComponent(S.a)}&b=${encodeURIComponent(S.b)}`);
+    let last = null;
+    $("#cmp").innerHTML = `<table><tr><th>Check</th><th>Slice</th><th>A · ${E(d.a)}</th><th>B · ${E(d.b)}</th><th>Change</th></tr>${d.rows.filter(r => r.slice === "all" || r.slice.startsWith("language")).map(r => {
+      const dir = r.note === "changed" ? (r.change.startsWith("-") ? "down" : "up") : "flat";
+      const html = `<tr><td>${r.check !== last ? `<code>${E(r.check)}</code>` : ""}</td><td style="color:var(--ink-2)">${E(r.slice.replace("language: ", ""))}</td><td>${E(r.a)}</td><td>${E(r.b)}</td><td class="${dir}">${dir === "up" ? "▲ " : dir === "down" ? "▼ " : ""}${E(r.change)} <span style="font-size:12px;color:var(--ink-2);font-weight:400">${r.note === "changed" ? "" : E(r.note)}</span></td></tr>`;
+      last = r.check; return html; }).join("")}</table><div class="what" style="margin-top:8px">On the ${d.cases} cases both runs have.</div>`;
+  } catch (e) { $("#cmp").innerHTML = `<div class="empty">${E(e.message)}</div>`; }
+}
+
+const PARTS = { p1, p2, p3, p4, p5 };
+const draw = async (...ids) => { for (const id of ids) { try { await PARTS[id](); } catch (e) { $("#" + id).innerHTML = `<div class="empty">${E(e.message)}</div>`; } } };
+const all = () => draw("p1", "p2", "p3", "p4", "p5");
+const v = id => ($("#" + id) || {}).value || "";
+const segv = name => { const b = document.querySelector(`[data-seg="${name}"] button.on`); return b ? b.dataset.v : ""; };
+
+async function follow(kind, start, part) {
+  const { job } = await start;
+  S.jobs[kind] = { lines: [], done: false };
+  await draw(part);
+  let since = 0;
+  while (!S.jobs[kind].done) {
+    const j = await api(`/api/jobs/${job}?since=${since}`);
+    S.jobs[kind] = { ...S.jobs[kind], ...j, lines: S.jobs[kind].lines.concat(j.lines) }; since = j.total;
+    const box = $("#log-" + kind); if (box) { box.textContent = S.jobs[kind].lines.join("\n") + (j.error ? "\n" + j.error : ""); box.scrollTop = box.scrollHeight; }
+    if (!j.done) await new Promise(r => setTimeout(r, 1000));
+  }
+  if (S.jobs[kind].result && kind === "record") { S.runs = (await api("/api/runs")).runs; S.b = S.jobs[kind].result; keep("b", S.b); fillRuns(); }
+  await draw(part, "p5");
+}
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t) return;
+  const seg = t.closest("[data-seg]");
+  if (seg) { e.preventDefault(); if (seg.dataset.seg === "c-kind") { S.caseKind = t.dataset.v; return draw("p4"); } seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); return; }
+  try {
+    if (t.dataset.toggle) { S.open[t.dataset.toggle] = !S.open[t.dataset.toggle]; return draw(t.closest(".part").id); }
+    if (t.dataset.poster) { S.poster = +t.dataset.poster; return draw("p1", "p3"); }
+    if (t.dataset.delfail) { await api(`/api/failures/${t.dataset.delfail}`, { method: "DELETE" }); return draw("p1"); }
+    if (t.dataset.delq) { if (!confirm(`Remove the question ${t.dataset.delq}?`)) return; await api(`/api/questions/${encodeURIComponent(t.dataset.delq)}`, { method: "DELETE" }); S.questions = null; return draw("p2", "p3"); }
+    if (t.dataset.dellabel) { await api(`/api/labels/${encodeURIComponent(t.dataset.dellabel)}`, { method: "DELETE" }); return draw("p3"); }
+    if (t.dataset.delcase) { if (!confirm(`Remove ${t.dataset.delcase} from the test list? The version goes up.`)) return; await api(`/api/cases/${encodeURIComponent(t.dataset.delcase)}`, { method: "DELETE" }); return draw("p4"); }
+    switch (t.dataset.act) {
+      case "add-fail": await api("/api/failures", { method: "POST", body: { poster: v("f-poster"), kind: v("f-kind"), what: v("f-what") } }); toast("Added"); return draw("p1");
+      case "add-q": await api("/api/questions", { method: "POST", body: { id: v("q-id").trim(), question: v("q-text"), pass_when: segv("q-pass"), sees_picture: segv("q-pic") === "1" } }); S.questions = null; toast("Question added"); return draw("p2", "p3");
+      case "add-label": {
+        const answers = {}; (S.questions || []).forEach(q => { const a = segv("l-" + q.id); if (a) answers[q.id] = a; });
+        const body = { run: S.run, poster: S.posters[+v("l-poster")].key, answers, note: v("l-note") };
+        try { await api("/api/labels", { method: "POST", body }); }
+        catch (err) { if (err.status !== 409 || !confirm(err.message + "\nReplace them?")) throw err; await api("/api/labels", { method: "POST", body: { ...body, replace_other_run: true } }); }
+        toast(`Label added for ${body.poster}`); return draw("p3");
+      }
+      case "add-case": { const d = await api("/api/cases", { method: "POST", body: { chat: v("c-chat"), language: v("c-lang"), turn2: v("c-turn2"), banned: v("c-banned") ? [v("c-banned")] : [] } }); toast(`Added ${d.cases.at(-1).id}. Version ${d.version}.`); return draw("p4"); }
+      case "add-chat": await api("/api/chats", { method: "POST", body: { id: v("c-id").trim(), brand: v("c-brand"), turn1: v("c-turn1"), names: v("c-names").split(",").map(x => x.trim()).filter(Boolean) } }); S.caseKind = "case"; toast("Product added. Now add a case for it."); return draw("p4");
+      case "judge": if (!confirm(`Judge ${S.run} with ${S.model}? This calls the model and costs money.`)) return; return follow("judge", api("/api/judge", { method: "POST", body: { run: S.run } }), "p3");
+      case "record": if (!confirm(`Record every case × ${segv("r-times")} with ${S.model}, skill ${segv("r-skill")}? This costs money.`)) return;
+        return follow("record", api("/api/record", { method: "POST", body: { name: v("r-name").trim(), skill: segv("r-skill"), times: +segv("r-times") } }), "p5");
+    }
+  } catch (err) { toast(err.message, true); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "run") { S.run = e.target.value; keep("run", S.run); S.poster = 0; S.posters = []; return all(); }
+  if (e.target.id === "l-poster") { S.poster = +e.target.value; return draw("p1", "p3"); }
+  if (e.target.id === "cmp-a" || e.target.id === "cmp-b") { S[e.target.id.slice(-1)] = e.target.value; keep(e.target.id.slice(-1), e.target.value); return loadCompare(); }
+});
+function showTab() {
+  const id = /^#p[1-5]$/.test(location.hash) ? location.hash.slice(1) : "p4";  // the internal ids stay; the dataset (p4) is step 1
+  document.querySelectorAll(".part").forEach(p => p.classList.toggle("on", p.id === id));
+  document.querySelectorAll("aside a").forEach(a => a.classList.toggle("on", a.dataset.tab === id));
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showTab);
+function fillRuns() { $("#run").innerHTML = runOptions(S.run); }
+
+(async () => {
+  const r = await api("/api/runs"); S.runs = r.runs; S.model = r.model;
+  for (const k of ["run", "a", "b"]) if (!S.runs.includes(S[k])) S[k] = S.runs[k === "b" ? 1 : 0] || S.runs[0];
+  fillRuns(); showTab(); all();
+})();
+</script>
+</body>
+</html>

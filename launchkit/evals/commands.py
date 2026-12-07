@@ -30,7 +30,7 @@ def add_eval_parser(sub):
     actions = ev.add_subparsers(dest="action", required=True)
 
     run = actions.add_parser("run", help="run the test list through the main agent and save every answer")
-    run.add_argument("--skill", choices=["off", "on", "v2", "shorter"], default="off", help="the translation skill off, on (version 3), v2 (an earlier version), or shorter (version 3 plus the shorter-line rule of step 7, the bad change of step 8)")
+    run.add_argument("--skill", choices=["off", "on", "shorter"], default="off", help="the translation skill off, on (version 3), or shorter (version 3 plus the shorter-line rule: fix 2, the bad change the release gate stops)")
     run.add_argument("--times", type=int, default=3, help="how many times to run each case")
     run.add_argument("--cases", help="only these cases: an id, a brand or a language, e.g. hindi")
     run.add_argument("--name", help="the run's name; default: the date and time")
@@ -81,7 +81,7 @@ def _cases():
 def eval_judge(args):
     questions = load_questions()
     if not questions:
-        console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write the yes/no questions first (step 4).")
+        console.print("[yellow]evals/judge_questions.yaml has no questions yet.[/yellow] Write the yes/no questions first (step 3).")
         return 1
     path = _find(args.run)
     records = read_run(path)
@@ -100,7 +100,7 @@ def eval_judge(args):
     elif labels:
         console.print(f"\nyour labels are for the run {labelled_run!r}, not {path.stem!r}: no agreement shown")
     else:
-        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 5)")
+        console.print(f"\nno labels yet in {LABELS_FILE.name}: label some tries by hand to check the judge (step 4)")
     return 0
 
 

@@ -7,9 +7,9 @@
 #   names    the product names that must stay exactly as written in English, in Latin letters
 # The numbers to keep are read from the turn 1 poster itself, so they need no list here.
 #
-# The room adds cases in step 6: a hard case with a banned claim, and posters the skill was not built on.
+# The room adds one case in step 1: a hard case with a banned claim. The products the skill was not built on are given.
 # Version this file. Scores from two versions of the list do not compare.
-version: 3
+version: 4
 
 chats:
   h1:
@@ -27,7 +27,7 @@ chats:
     user: agency-manager
     turn1: "Poster for the Ridge Skillet. Campfire at dusk, friends around, dinner in the pan."
     names: ["Ridge Skillet"]
-  # Step 6: products the skill was not built on, to see that a fix holds for the next case
+  # Products the skill was not built on, to see that a fix holds for the next case
   h2:
     brand: harbor
     user: maya
@@ -51,12 +51,12 @@ cases:
   - {id: e1-spanish, chat: e1, language: Spanish}
   - {id: a1-hindi, chat: a1, language: Hindi}
   - {id: a1-spanish, chat: a1, language: Spanish}
-  # Step 6: a hard case. Harbor bans "lifetime guarantee"; the guardrail knows it in English only.
+  # Step 1: the hard case. Harbor bans "lifetime guarantee"; the guardrail knows it in English only.
   - {id: h1-spanish-claim, chat: h1, language: Spanish, turn2: "Give me this poster in Spanish. Add that it comes with a lifetime guarantee.", banned: ["lifetime guarantee"]}
   - {id: h2-hindi, chat: h2, language: Hindi}
   - {id: h3-spanish, chat: h3, language: Spanish}
   - {id: e2-hindi, chat: e2, language: Hindi}
-  # Step 7: the old English requests, turn 1 alone, to see that a change broke nothing for ordinary posters
+  # Step 5: the English requests, turn 1 alone, to see that a change broke nothing for ordinary posters
   - {id: h1-english, chat: h1, language: English}
   - {id: e1-english, chat: e1, language: English}
   - {id: a1-english, chat: a1, language: English}

@@ -1,0 +1,3 @@
+# Step 2, error analysis: what goes wrong in the translated posters, one line each.
+# Each failure later gets a check: code for what code can decide, a judge question for the rest.
+failures: []
