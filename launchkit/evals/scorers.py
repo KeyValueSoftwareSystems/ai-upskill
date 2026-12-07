@@ -36,7 +36,8 @@ def in_language(case: Case, answer: Answer) -> bool | None:
 
 
 def words_fit(case: Case, answer: Answer) -> bool | None:
-    """Every line on the picture fits its box, as place_words reports it. No poster, no picture: None."""
+    """The headline does not run into the line under it: in answer.fit, the "headline" box has fits true.
+    A line under it that wraps one line lower is fine. No poster, no picture: None."""
     raise NotImplementedError
 
 
