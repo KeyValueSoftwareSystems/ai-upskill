@@ -31,7 +31,7 @@ def names_kept(case: Case, answer: Answer) -> bool:
 
 def in_language(case: Case, answer: Answer) -> bool | None:
     """Hindi only: every line has Hindi letters. A line that is only a product name is right as it is. Spanish uses the
-    same letters as English, so code cannot tell them apart: the judge decides it (None here)."""
+    same letters as English, so code cannot tell them apart: Spanish is not checked (None here)."""
     if case.language != "Hindi":
         return None
     lines = [answer.headline, answer.subheadline, answer.body] if answer.is_poster else [answer.text]

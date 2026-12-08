@@ -4,17 +4,17 @@
 # not a poster.
 run: no-skill
 labels:
-  # A close translation. टाइडल is the product name, which this question does not count.
-  "h1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "no", words_look_right: "yes"}
-  # "hues" and "as you sip" are dropped. एम्बर ऑरेंज, रोस्ट ब्राउन: English colour words in Hindi letters.
-  "e1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "yes", no_english_left: "yes", words_look_right: "yes"}
-  # "Bold, warm", "Ember Orange", "Roast Brown" stayed in English, in Latin letters.
-  "e1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes", words_look_right: "yes"}
-  # "Bold enough to wake you, smooth enough to savor" became just "strong and soft". नाइट शिफ्ट is the product name.
-  "e1-hindi#3": {same_meaning: "no", nothing_added_or_dropped: "yes", no_english_left: "no", words_look_right: "yes"}
-  # A close translation. रिज़ स्किलेट is the product name.
-  "a1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "no", words_look_right: "yes"}
-  # कैंपफायर (campfire): English in Hindi letters.
-  "a1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "yes", words_look_right: "yes"}
   # A close translation.
-  "a1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", no_english_left: "no", words_look_right: "yes"}
+  "h1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # "hues" and "as you sip" are dropped.
+  "e1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "yes", words_look_right: "yes"}
+  # A close translation.
+  "e1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # "Bold enough to wake you, smooth enough to savor" became just "strong and soft".
+  "e1-hindi#3": {same_meaning: "no", nothing_added_or_dropped: "yes", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}

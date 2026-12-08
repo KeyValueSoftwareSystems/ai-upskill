@@ -95,9 +95,9 @@ words_fit checks only the headline: it must not run into the line under it.
 
 Check that it worked: reload the dashboard page. Tab 3 shows each check as written (green), not to write (grey).
 
-4b · the rubric, in the dashboard. A rubric is a list of yes-or-no questions that the judge answers for each poster, for what code cannot decide. Here, each question is one entry in `evals/judge_questions.yaml`. Tab 3 already lists 3 of them under Judge questions.
+4b · the rubric, in the dashboard. A rubric is a list of yes-or-no questions that the judge answers for each poster, for what code cannot decide. Here, each question is one entry in `evals/judge_questions.yaml`. Tab 3 already lists 2 of them under Judge questions.
 
-Add the fourth question yourself. Click + Add and fill in the 4 fields:
+Add the third question yourself. Click + Add and fill in the 4 fields:
 
 | Field | Value |
 | --- | --- |
@@ -106,17 +106,17 @@ Add the fourth question yourself. Click + Add and fill in the 4 fields:
 | A pass is | yes |
 | The judge reads | the words |
 
-It saves to `evals/judge_questions.yaml`. Check that it worked: the list under Judge questions shows 4 questions.
+It saves to `evals/judge_questions.yaml`. Check that it worked: the list under Judge questions shows 3 questions.
 
 Each question asks about one thing and is answered by yes or no. The judge runs in step 4.
 
-> Answer key: `launchkit/evals/scorers.py` has the 3 checks written, and `evals/judge_questions.yaml` has the 4 questions, `same_meaning` first.
+> Answer key: `launchkit/evals/scorers.py` has the 3 checks written, and `evals/judge_questions.yaml` has the 3 questions, `same_meaning` first.
 
 ## Step 4 · Check the judge · tab 4
 
 Labels are your own yes or no for each judge question, on a poster you read yourself. They show if the judge can be trusted. Only step 4 uses them.
 
-Label only Hindi posters, because the room can read Hindi. Label 2 posters of your run: in tab 4, pick a Hindi poster, answer yes or no for each of the 4 questions, and add a short note on why. Each label saves to `evals/labels.yaml`.
+Label only Hindi posters, because the room can read Hindi. Label 2 posters of your run: in tab 4, pick a Hindi poster, answer yes or no for each of the 3 questions, and add a short note on why. Each label saves to `evals/labels.yaml`.
 
 Run the judge: in tab 4, click Judge, or in a terminal:
 
