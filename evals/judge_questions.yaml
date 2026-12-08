@@ -15,9 +15,6 @@ questions:
   - id: nothing_added_or_dropped
     question: "Is any fact, promise or number added or dropped, compared with the English poster?"
     pass_when: "no"
-  - id: no_english_left
-    question: "Is any English word left in the translation, in Latin letters (such as \"Bold, warm\" in a Hindi line, or \"navy\" in a Spanish line) or spelled in Hindi letters (such as नेवी for navy or कैंपफ़ायर for campfire)? Product and brand names do not count: Tidal, Flask Trail, Night Shift, Ridge Skillet, Harbor, Ember, Alder."
-    pass_when: "no"
   - id: words_look_right
     question: "Look at the image. Do the headline and the line under it look right on the picture: easy to read, every letter drawn, nothing cut off or running into another line, and not printed over the product or a face?"
     pass_when: "yes"

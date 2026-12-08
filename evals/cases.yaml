@@ -7,6 +7,9 @@
 #   names    the product names that must stay exactly as written in English, in Latin letters
 # The numbers to keep are read from the turn 1 poster itself, so they need no list here.
 #
+# Chat ids: the letter is the brand (h = harbor, e = ember, a = alder). The number counts the chats of that brand.
+# Case ids add the language to the chat id. Example: h1-hindi is chat h1, translated to Hindi.
+#
 # The room adds one case in step 1: a hard case with a banned claim. The products the skill was not built on are given.
 # Version this file. Scores from two versions of the list do not compare.
 version: 3
