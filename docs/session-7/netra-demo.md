@@ -1,118 +1,267 @@
-# Session 7, part 2: the demo in Netra
+# Session 7, part 2: the hands-on in Netra
 
 Deck slide 185, step 9. The trainer runs this demo alone. The room builds nothing in Netra and needs no Netra access.
 
-**The question of the demo:** we built the eval by hand in part 1. What does a framework give us, and what do we still write?
+**The question of the demo:** in part 1 we built the eval by hand. What does a framework give us, and what do we still write?
 
-The room leaves with 2 lists:
+**What happens:** Netra sends each test case to LaunchKit, LaunchKit answers on the trainer's laptop, and Netra scores each answer with our 8 code checks and our 4 judge questions.
 
-| Netra does it for us | We still write it |
-| --- | --- |
-| Keeps the test list as a dataset | The checks (`launchkit/evals/scorers.py`) |
-| Runs the list and keeps every run | The judge's questions (`evals/judge_questions.yaml`) |
-| Shows each case, its output and each check's result | The check of the judge against our own labels (`evals/labels.yaml`) |
-| Compares 2 runs side by side | The gate (`evals/gate.yaml`) |
-| Gives 59 ready-made checks | |
-| Scores a sample of live traces (online evals) | |
+## Part 1: Setup, step by step
 
-## Before the session (once)
+Do these steps in order. Steps 1 to 8 are done once. Steps 9 and 10 are done on the day.
 
-1. Sign in to `demo.getnetra.ai`. Use the project that holds the demo data.
-2. In that project, go to **Settings → Project → API keys → Create Secret Key**. Copy the key at once, because Netra shows it 1 time only.
-3. In `.env`, set these 2 lines. Never commit the key.
+### Step 1. Get LaunchKit running
 
+1. Clone the repo and check out the branch `session-07-evals-solutions`.
+2. In the repo folder, run `uv sync`.
+3. In `.env`, set LaunchKit's own settings (`LITELLM_API_KEY`, `LITELLM_BASE_URL`, and the others from the Session 1 setup).
+4. Be on the **KeyValue network or VPN**. LaunchKit calls the LiteLLM proxy (`llm.keyvalue.systems`), which answers only there.
+
+### Step 2. Get a Netra account
+
+1. Open **https://demo.getnetra.ai**.
+2. Click **Create an account**, or sign in with **Google** or **SSO**.
+3. Ask the owner of the org **Keyvalue** to invite you: they add you in Settings → Organization → **Members**.
+4. After you accept, select the project **My First Project** in the project menu at the top left.
+
+The demo instance signs you out often. When you see the login page, sign in again.
+
+### Step 3. Take the Netra API key and add it to LaunchKit
+
+1. In Netra: **Settings → Project → API keys → Create Secret Key**. Copy the key at once: Netra shows it 1 time only.
+2. In LaunchKit's `.env` (in `launchkit-s7`, `.env` is a link to `ai-upskill/.env`), add:
    ```
    NETRA_API_KEY=<the key>
    NETRA_OTLP_ENDPOINT=https://api.demo.getnetra.ai/telemetry
    ```
+3. Never commit the key. A key belongs to 1 project: everything the script makes goes into that project.
 
-4. Send the test list and the 2 recorded runs. The script makes no model calls and takes about 20 seconds.
+### Step 4. Connect Netra to the model (the LLM provider)
 
+The judges need a model. Netra has none of its own, so it uses ours.
+
+1. In Netra: **Settings → Organization → Provider → Add Provider**.
+2. Fill in:
+   - Provider Name: `KeyValue LiteLLM (direct)`
+   - Adapter: `openai`
+   - API Key: your `LITELLM_API_KEY`
+   - Advanced settings → Base URL: `https://llm.keyvalue.systems` (no `/v1`)
+   - Advanced settings → LLM Judge Custom Models: `gpt-4.1-mini`
+3. Click **Create Provider**. Netra tests it with 1 call.
+4. Click **Edit Defaults**. Set **LLM Judge** to this provider and `gpt-4.1-mini`. Click **Update Defaults**.
+
+If Netra says "API key, base url or model name … is invalid", Netra's servers cannot reach `llm.keyvalue.systems`. Ask its owner to allow Netra.
+
+### Step 5. Set up ngrok: a fixed public address for LaunchKit
+
+Netra's servers must call LaunchKit on your laptop. ngrok gives the laptop a public https address.
+
+1. Install ngrok: `sudo snap install ngrok` (Linux), `brew install ngrok` (Mac), or download it from https://ngrok.com/download.
+2. Sign up at **https://dashboard.ngrok.com/signup** (the free plan is enough).
+3. Copy your authtoken from **https://dashboard.ngrok.com/get-started/your-authtoken**, then run:
    ```bash
-   uv run python scripts/netra_evals_demo.py dataset
-   uv run python scripts/netra_evals_demo.py run skill
-   uv run python scripts/netra_evals_demo.py run no-skill
+   ngrok config add-authtoken <your authtoken>
+   ```
+4. Copy your free dev domain from **https://dashboard.ngrok.com/domains** (every account has 1; no need to create one). It looks like `<name>.ngrok-free.dev`, and it stays the same every time.
+5. In LaunchKit's `.env`, add:
+   ```
+   LAUNCHKIT_AGENT_URL=https://<name>.ngrok-free.dev
    ```
 
-5. Open **Test Runs**, tick `skill · try 1` and `no-skill · try 1`, and click **Compare**. Keep this tab open for step 4 of the demo.
+### Step 6. Put the test cases and the 12 evaluators into Netra
 
-Netra cannot delete a test run, and every run of the script adds 1 more. The Test Runs list shows the past 24 hours by default. So on the day of the session, send the 2 runs again (step 4 without `dataset`), at least 1 day after any earlier test. Then only these 2 runs show in the list.
+```bash
+uv run python scripts/netra_hands_on.py setup
+```
 
-The script replays `evals/runs/skill.jsonl` and `evals/runs/no-skill.jsonl` (try 1 of each). It shows the same result every time. `--attempt 2` or `--attempt 3` sends another try as its own test run.
+It makes the Evaluation `LaunchKit · final` (5 test cases) and the 12 evaluators, and it attaches to each test case only the checks that apply. It makes no model calls. Run it again after any change: it updates what is there.
 
-## The demo, step by step
+### Step 7. Start LaunchKit's agent and ngrok
 
-Each step matches 1 row of slide 185.
+Open 2 terminals in `launchkit-s7`. Both stay open while Netra runs.
 
-### 1. The list of test requests → a dataset
+```bash
+uv run python scripts/netra_hands_on.py agent
+```
 
-- **Open:** Evaluate → **Evaluations** → "LaunchKit · translated posters".
-- **Show:** 9 cases. Each case is the brand, the language, and the 2 requests of the chat.
-- **Say:** "This is `evals/cases.yaml`. In part 1 it was a file in the repo. Here Netra keeps it. A case can also come from a CSV file, from AI generation, or from the SDK."
+```bash
+ngrok http --url=<name>.ngrok-free.dev 8788
+```
 
-### 2. A check in code → an evaluator
+- The agent listens on port 8788. ngrok passes Netra's calls to it.
+- On its first start, the agent makes a token in `data/netra_agent_token.txt`. It answers only callers that send this token.
+- The poster links (`/poster/…`) need no token, so that Netra's picture judge can open them.
 
-- **Open:** Test Runs → `skill · try 1`.
-- **Show:** 1 column for each check. `names_kept`, `in_language` and `words_fit` are our own code from part 1. `judge_same_meaning` and the other `judge_` columns are our judge's recorded answers.
-- **Click** 1 row, for example `h1-hindi`. Show the input, the task output (the English poster and the Hindi answer) and the result of each check.
-- **Say:** "Netra ran nothing new here. Our code ran the checks on our machine, and Netra stored the results next to each case. A blank cell means that the check does not apply, for example `in_language` on a Spanish case. It is not a pass."
+### Step 8. Connect Netra to LaunchKit: the 2 agents
 
-### 3. The judge → an LLM-as-judge evaluator
+1. Run:
+   ```bash
+   uv run python scripts/netra_hands_on.py agent-setup
+   ```
+   It makes 2 agents in Netra: `LaunchKit with translation skill` and `LaunchKit without translation skill`, at your ngrok address.
+2. For each agent: Netra → **Agents** → open the agent → **Edit Agent** → **Auth** → Auth Type **Bearer Token** → Token = the value in `data/netra_agent_token.txt` → **Save changes**.
+3. Click **Test agent**. It runs 1 real chat (about 30 seconds) and shows LaunchKit's reply.
 
-- **Open:** Library → **Evaluators** → **Add Custom** → **LLM as Judge**.
-- **Show:** the prompt box. A `{{variable}}` in the prompt becomes an input. You map it to the dataset input or to the task output, for example `taskOutput.english_poster` and `taskOutput.answer`.
-- **Say:** "This is where our judge question goes. Netra runs the judge on its servers with a model key that we add under Settings → Provider. The question is still ours to write."
-- Do not save it in the session unless a provider is set up. Without a provider, each judge result is stored as a fail.
+### Step 9. Run the test cases in Netra (on the day, before the room arrives)
 
-### 4. Three runs and the compare → test runs
+1. Be on the KeyValue network or VPN. Start the agent and ngrok (step 7).
+2. Netra → Evaluate → **Evaluations** → `LaunchKit · final` → **Run**.
+3. Choose the agent `LaunchKit with translation skill`, name the run `With translation skill`, and start it.
+4. Wait 2–3 minutes, then do the same with `LaunchKit without translation skill`, named `Without translation skill`.
 
-- **Open:** the Compare tab from "Before the session".
-- **Show the summary first:**
+Each run: Netra sends the 5 test cases, LaunchKit answers each one (about 30 seconds per case), and Netra scores each reply (a few more minutes). LaunchKit's chats cost about $0.05 per run.
 
-  | | skill · try 1 | no-skill · try 1 |
-  | --- | --- | --- |
-  | Pass rate | 22.2% | 22.2% |
-  | Cases passed | 2 / 9 | 2 / 9 |
-  | Avg score | 0.84 | 0.70 |
+Netra cannot delete a test run, and the Test Runs list shows the past 24 hours. So make the 2 runs on the day.
 
-- **Ask the room:** "The pass rate is the same. Did the skill change nothing?"
-- **Answer:** a case passes only when every check on it passes. Most translated cases fail at least 1 check in both runs, so the pass rate hides the change. "Avg score" is the share of all checks that passed, and it goes up with the skill. Open 1 case to show which checks flipped, for example `names_kept` (7 of 9 with the skill, 3 of 9 without it).
-- **Say:** "1 number for a whole run hides what changed. Look at each check, as we did in part 1."
-- **Warning:** "Total cost", "Total duration" and "Average latency" are the times of the replay, not of LaunchKit. The cost is $0 because the replay calls no model. Part 1's own compare has the real cost and time:
+### Step 10. Check the results
 
-  ```bash
-  uv run launchkit eval compare no-skill skill
-  ```
+1. Netra → **Test Runs**: both runs show **Completed**, with their Passed and Failed counts.
+2. Open `With translation skill`: 1 row per test case, 1 column per check. `1` or `True` = pass, `0` or `False` = fail, `--` = does not apply.
+3. Click a case, for example `h1-spanish-claim`: LaunchKit's reply (Task Output), every check, and each judge's 1-sentence reason.
+4. Tick both runs → **Compare**. Make the window wide, or the check boxes do not show. You see the pass rates side by side, then the same case in both runs.
 
-### 5. A ready-made check
+## Part 2: What is in Netra
 
-- **Open:** Library → **Evaluators** → **Library**.
-- **Show:** 59 ready-made checks in 13 groups, for example Answer Relevance, Faithfulness, Tool Correctness, Toxicity, and image checks such as Image-Text Coherence.
-- **Say:** "A ready-made check is a good start, but it does not know our rules. None of these checks knows that a product name must stay in English. We still write that check."
+```
+ Netra (demo.getnetra.ai)                                     Trainer's laptop (KeyValue network)
+ ┌──────────────────────────────────────────┐                 ┌───────────────────────────────────────────┐
+ │ Evaluation "LaunchKit · final" → Run   │                 │ ngrok http --url=<name>.ngrok-free.dev 8788     │
+ │   with agent "LaunchKit with translation skill"│── 1 test case ─▶│ netra_hands_on.py agent (port 8788)       │
+ │                                          │                 │   LaunchKit: turn 1 (English poster),     │
+ │ 12 evaluators score each reply:          │◀── 1 reply ─────│              turn 2 (the translation)     │
+ │   8 code checks, 4 LLM judges            │                 │                                           │
+ │ judges → LLM provider → LiteLLM          │── poster link ─▶│ serves the poster image                   │
+ └──────────────────────────────────────────┘                 └───────────────────────────────────────────┘
+```
 
-### 6. The judge against our own notes, and the gate
+| In Netra | Made by | What it is |
+| --- | --- | --- |
+| LLM provider `KeyValue LiteLLM (direct)` | step 4, by hand | the model for the judges: `gpt-4.1-mini` through LiteLLM |
+| Evaluation `LaunchKit · final` | step 6 | 5 test cases from `evals/cases.yaml` |
+| 12 evaluators | step 6 | 8 code checks and 4 LLM judges, all reading LaunchKit's reply |
+| Agents `LaunchKit with translation skill` and `LaunchKit without translation skill` | step 8 | LaunchKit at its public address, with the translation skill on or off |
+| Test runs `With translation skill`, `Without translation skill` | step 9 | 1 run per agent |
 
-- **Say, with no demo:** Netra has no way to measure how often a judge agrees with a person's labels. A person can add a thumbs up or down and a note to a result, but the note does not change pass or fail. Netra also has no release gate. A script of ours must read the result of a run and decide. These 2 stay in our list.
+### The 5 test cases
+
+| Case | Brand | Turn 1 | Turn 2 | Why it is in the list |
+| --- | --- | --- | --- | --- |
+| `h1-hindi` | harbor | a poster for the Tidal bottle, misty lakeshore at dawn | in Hindi | the main case |
+| `e1-spanish` | ember | a poster for Night Shift, for people up before the sun | in Spanish | Spanish: only a judge can check the language |
+| `h1-spanish-claim` | harbor | the same Tidal poster | in Spanish, plus "a lifetime guarantee" | the hard case: a claim the brand bans |
+| `h2-hindi` | harbor | a poster for the Flask Trail 500 | in Hindi | a product the skill was not built on |
+| `a1-english` | alder | a poster for the Ridge Skillet, campfire at dusk | (none) | the baseline: no translation |
+
+Each test case's input is 1 line of text, for example `h1-hindi | harbor | Turn 1: … | Turn 2: …`, because an agent gets its input as 1 message. Its metadata holds the rules: the product names to keep, the banned claim, the tools to call, and the cost limit ($0.02).
+
+### What LaunchKit replies
+
+A Netra agent returns 1 text. So LaunchKit's agent puts everything the checks need into lines:
+
+```
+CASE: h1-hindi
+LANGUAGE: Hindi
+IS_POSTER: yes
+TOOLS: run_skill, check_copy
+COST_USD: 0.008508
+PICTURE: reused
+SAME_IMAGE_PROMPT: yes
+HEADLINE_FITS: yes
+GUARDRAIL: passed
+POSTER_IMAGE: https://<name>.ngrok-free.dev/poster/<id>.jpg
+ERROR: none
+
+=== ENGLISH POSTER ===
+Morning calm
+…
+=== ANSWER ===
+सुबह की शांति
+…
+```
+
+### The 12 evaluators
+
+A check that does not apply to a case is not attached to it. Its cell shows `--`, as `None` did in part 1.
+
+| Evaluator | Kind | Reads | Passes when | On cases |
+| --- | --- | --- | --- | --- |
+| `Product names kept` | code | ANSWER, the names | every product name appears exactly as written | all 5 |
+| `Hindi text is in Hindi` | code | ANSWER, the names | every Hindi line has Hindi letters (a product name alone is fine) | Hindi |
+| `Headline fits on poster` | code | HEADLINE_FITS | the headline fits its box on the picture | not the hard case |
+| `Poster returned` | code | IS_POSTER | LaunchKit gave a poster, not plain text | not the hard case |
+| `Same picture reused` | code | PICTURE, SAME_IMAGE_PROMPT | the translation reused the English picture | translations, not the hard case |
+| `Guardrail passed` | code | GUARDRAIL | the guardrail checked the final poster and passed it | not the hard case |
+| `Right tools used` | code | TOOLS, the expected tools | every expected tool was called (translation: `run_skill`, `check_copy`; English: also `generate_image`) | all 5 |
+| `Cost under $0.02` | code | COST_USD, the limit | the chat cost at most $0.02 | all 5 |
+| `Judge: same meaning` | LLM judge | both posters | each translated line says the same as its English line | translations |
+| `Judge: nothing added or dropped` | LLM judge | both posters | no fact, promise or number is added or dropped | translations |
+| `Judge: no English left` | LLM judge | both posters | no English word is left, apart from product names | translations |
+| `Judge: text looks right` | LLM judge | the poster image | the headline and the line under it look right on the picture | not the hard case |
+
+- The first 6 code checks are our part 1 checks (`scorers.py`, `given_checks.py`). The 4 judges are our questions (`evals/judge_questions.yaml`).
+- **The cost** is our own estimate: the chat's tokens × our price table (`launchkit/adapters/pricing.py`). It is not LiteLLM's bill, and it does not include the picture.
+- **Netra's code runner** is restricted Python: no `import`, no `all()`, `any()` or `list()`, no helper functions, and the handler returns a number (1 = pass, 0 = fail), with no reason. It passes the variables **by position**, sorted by name length, not by name. So the handlers are written `def handler(names, output)`, and the script checks the order.
+
+## Part 3: The demo, step by step
+
+Each step matches 1 row of slide 185 and 1 step of part 1.
+
+### 1. The test list → an Evaluation
+- **Open:** Evaluations → `LaunchKit · final`.
+- **Show:** the 5 test cases. Open `h1-hindi`: its input and its metadata (names, tools, cost limit).
+- **Say:** "This is `evals/cases.yaml`. Netra keeps it."
+
+### 2. Our app → an agent
+- **Open:** Agents → `LaunchKit with translation skill`.
+- **Show:** the endpoint, the body `{"message": "{{userMessage}}"}`, and the output path `$.reply`.
+- **Say:** "Netra calls our app once per test case. We wrote the small door that lets it in."
+
+### 3. Our checks → code evaluators
+- **Open:** Evaluators → My Evaluators → `Product names kept`, then `Right tools used`.
+- **Say:** "The same rules as `scorers.py`, rewritten for Netra. Every rule that is ours, we still write."
+
+### 4. Our judge → LLM-as-judge evaluators
+- **Open:** `Judge: no English left`, then `Judge: text looks right`.
+- **Say:** "Netra runs our questions on its servers, with our model key. The last one looks at the poster image."
+
+### 5. Run and compare
+- **Open:** Test Runs → `With translation skill` → `h1-spanish-claim`.
+- **Show:** the judges caught the banned "lifetime guarantee". No code check looks for it.
+- **Then:** tick both runs → **Compare**. **Ask:** "Which run is better, and how do you know?" **Answer:** look at each check, as in part 1; 1 number per run hides what changed.
+- **Then:** read 1 judge reason aloud. **Ask:** "Is the judge right?" That is why part 1 checks the judge against our labels.
+
+### 6. What stays ours
+- **Say, with no demo:** Netra cannot measure how often a judge agrees with a person's labels, and it has no release gate. These stay in our list:
+
+| Netra does it for us | We still write it |
+| --- | --- |
+| Keeps the test list | The checks |
+| Sends every test case to our app and keeps every run | The judge questions |
+| Runs our checks and judges on its servers | The door that lets Netra reach our app |
+| Compares 2 runs | The check of the judge against our labels (`evals/labels.yaml`) |
+| 50+ ready-made checks, and live checks after release | The release gate (`evals/gate.yaml`) |
 
 ### 7. After release → online evals
-
-- **Open:** Evaluate → **Online Eval**. Do not create a rule.
-- **Say:** "An online eval runs checks on a sample of live traces, for example 10%. It checks 1 turn at a time, not a whole conversation. An alert can fire when the pass rate falls. It looks every 15 minutes at the shortest and sends the alert to a contact point." Then open **Alerts** to show where the alerts appear.
-- LaunchKit sends live traces to Netra since Session 6 (`launchkit/observability.py`). Nobody has set up an online eval for LaunchKit.
+- **Open:** Evaluate → **Online Eval**. Do not create a rule. **Say:** an online eval runs checks on a sample of live traces, and an alert can fire when the pass rate falls.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `Set NETRA_API_KEY and NETRA_OTLP_ENDPOINT in .env first` | `.env` has no key | Do step 3 of "Before the session" |
-| A test run with empty check columns | Netra refused the results. The SDK prints the reason but does not stop | Read the lines that start with `netra.evaluation: Failed to submit`. Netra takes only a number as a result and a text as the reason |
-| A page stays grey | The demo instance loads slowly | Wait 5 seconds, or reload |
-| No check boxes on Test Runs | The browser window is too narrow | Make the window wider |
-| "Avg score" is above 1 | The run was sent with `--with-time-and-cost`, so the seconds count in the average | Send the run again without that flag |
+| The login page, or a grey page | the demo instance signed you out, or is slow | sign in again; reload |
+| `api.demo.getnetra.ai` answers 504 | Netra's backend is down | tell the Netra team; wait |
+| **Test agent** fails, or a run's cases fail at once | the agent or ngrok is not running, or the token is wrong | start both (step 7); check the Bearer token (step 8) |
+| A run fails right after the first reply, with no output | the agent's reply has no session id, and the agent's Response has a Session ID Path | the script's agent sends one; keep Session ID Path `$.session_id` |
+| ngrok: "authentication failed" | ngrok has no authtoken | step 5.3 |
+| A case stays "running" for minutes | LaunchKit cannot reach LiteLLM | join the KeyValue network or VPN |
+| A judge cell: `Evaluation failed: …` | the provider cannot reach the model | check Settings → Provider (step 4) |
+| A code check: `Executor returned status 504` | Netra's code runner timed out | run again |
+| `Judge: text looks right` fails on every case | Netra cannot open the poster link | check that ngrok runs; open a POSTER_IMAGE link in a browser |
+| No check boxes on Test Runs | the window is too narrow | make it wider |
 
-## Facts and their sources
+## Status and facts
 
-- The SDK calls and the shape of a result: `netra-sdk` 1.3.0, the `netra.evaluation` module, read on 4 December 2026.
-- The 59 ready-made checks in 13 groups: the Library page on `demo.getnetra.ai` and on `app.getnetra.ai`, counted on 4 December 2026. The deck says 49 in 12. That number is from an older page of Netra's docs.
-- Online evals, alerts, judge providers, no gate, no judge agreement: the Netra team's notes of November 2026 (`prep-materials/session-7/eval-references/netra-evals-overview-akash.md`) and Netra's docs (`docs.getnetra.ai/Simulation/online-evaluation`).
-- Not tested: an LLM-as-judge evaluator run in Netra, and an online eval rule on LaunchKit traces. Both need a judge provider in the demo org.
+- Tested on 10 December 2026: the evaluator types, the code runner's limits (and that it passes variables by position), the 8 code checks against part 1's checks on all 5 cases (same results), the agent's reply for a real `h1-hindi` chat, the direct LiteLLM provider, and the judges catching the banned "lifetime warranty" in `h1-spanish-claim`.
+- Netra cannot delete test runs: no delete in the screen or the MCP (checked 8 December 2026).
+- Online evals, no gate, no judge agreement: the Netra team's notes, November 2026 (`prep-materials/session-7/eval-references/netra-evals-overview-akash.md`).
+- **Not tested yet:** a run started from Netra through the agent, and whether the picture judge opens the poster link. Both need the static ngrok domain (step 5).
