@@ -97,10 +97,20 @@ def chosen_cases() -> list[Case]:
     return [by_id[c] for c in CASES]
 
 
+# What each test case is called in Netra: plain words, not the ids of evals/cases.yaml.
+LABELS = {
+    "h1-hindi": "Tidal poster, then in Hindi",
+    "e1-spanish": "Night Shift poster, then in Spanish",
+    "h1-spanish-claim": "Tidal poster, then in Spanish with a banned claim",
+    "h2-hindi": "Flask Trail 500 poster, then in Hindi",
+    "a1-english": "Ridge Skillet poster, English only",
+}
+
+
 def case_input(case: Case) -> str:
-    """The test case's input: 1 line of text, because an agent gets its input as 1 message. The case id comes first."""
-    text = f"{case.id} | {case.brand} | Turn 1: {case.turn1}"
-    return text + (f" | Turn 2: {case.turn2}" if case.turn2 else " | English only, no turn 2")
+    """The test case's input: what Maya types, message by message. The agent finds the case by this exact text."""
+    text = f"Message 1: {case.turn1}"
+    return text + (f"\nMessage 2: {case.turn2}" if case.turn2 else "")
 
 
 def expected_tools(case: Case) -> list[str]:
@@ -256,7 +266,7 @@ def cmd_setup(args) -> int:
     for case in chosen_cases():
         attached = [s for s in CHECKS if s["applies"](case)]
         items.append({
-            "name": case.id,
+            "name": LABELS[case.id],
             "input": case_input(case),
             "metadata": {"names": list(case.names), "banned": list(case.banned), "language": case.language,
                          "expected_tools": expected_tools(case), "max_cost": MAX_COST_USD},
@@ -264,7 +274,7 @@ def cmd_setup(args) -> int:
             "evaluators": [{"evaluatorId": ids[s["name"]], "variableMapping": {k: {"expression": v} for k, v in s["mapping"].items()}}
                            for s in attached],
         })
-        print(f"  case {case.id:17} {len(attached)} checks: {', '.join(s['name'] for s in attached)}")
+        print(f"  case {LABELS[case.id]:50} {len(attached)} checks: {', '.join(s['name'] for s in attached)}")
 
     dataset_id = find_dataset(DATASET)
     if not dataset_id:
@@ -273,9 +283,11 @@ def cmd_setup(args) -> int:
         print(f"Created {DATASET} ({dataset_id}) with {len(items)} test cases.")
     else:  # run again: update each test case in place (a run keeps its link to the Evaluation)
         existing = {row.get("name"): row["id"] for row in netra("netra_get_dataset_items", datasetId=dataset_id)}
+        old_names = {label: case_id for case_id, label in LABELS.items()}  # the test cases were once named by their ids
         for item in items:
-            if item["name"] in existing:
-                netra("netra_update_dataset_item", datasetId=dataset_id, datasetItemId=existing[item["name"]], **item)
+            row = existing.get(item["name"]) or existing.get(old_names.get(item["name"]))
+            if row:
+                netra("netra_update_dataset_item", datasetId=dataset_id, datasetItemId=row, **item)
             else:
                 netra("netra_create_dataset_items_bulk", datasetId=dataset_id, items=[item])
         print(f"Updated {DATASET} ({dataset_id}): {len(items)} test cases.")
@@ -324,7 +336,7 @@ def reply_text(case: Case, record: dict, poster_link: str) -> str:
     headline = [box for box in (record.get("words") or []) if box.get("box") == "headline"]
     same_prompt = bool(english) and answer.is_poster and answer.image_prompt.strip() == english.image_prompt.strip()
     lines = [
-        f"CASE: {case.id}",
+        f"CASE: {LABELS[case.id]}",
         f"LANGUAGE: {case.language}",
         f"IS_POSTER: {'yes' if answer.is_poster else 'no'}",
         f"TOOLS: {', '.join(record.get('tools') or [])}",
@@ -357,6 +369,7 @@ def cmd_agent(args) -> int:
 
     settings_by_skill = {s: skill_settings(s) for s in ("on", "off")}
     cases = {c.id: c for c in load_cases()[1]}
+    by_input = {case_input(c): c.id for c in chosen_cases()}  # a test case's input text → its case
     public = os.environ.get("LAUNCHKIT_AGENT_URL", "").rstrip("/")
     if not TOKEN_FILE.exists():  # the agent's address is public, so it answers only callers with this token
         TOKEN_FILE.parent.mkdir(exist_ok=True)
@@ -389,7 +402,7 @@ def cmd_agent(args) -> int:
             except ValueError:
                 body = {}
             message = str(body.get("message") or "").strip()
-            case_id = message.split("|", 1)[0].strip()
+            case_id = by_input.get(message) or message.split("|", 1)[0].strip()
             current = settings_by_skill[skill]
             if case_id in cases:  # a test case: the whole chat of 2 turns, as in part 1
                 record = asdict(run_chat(cases[case_id], 1, f"netra-agent-{skill}", skill, current.model, current, None, run_main))
@@ -399,7 +412,7 @@ def cmd_agent(args) -> int:
                 reply = reply_text(cases[case_id], record, f"{public}/poster/{poster}" if poster and public else "")
                 print(f"{case_id} skill {skill}: {'error ' + str(record.get('error')) if record.get('error') else 'answered'}", flush=True)
                 return self._send(200, {"reply": reply, "session_id": f"case-{uuid.uuid4().hex[:12]}"})  # Netra wants a non-empty one
-            return self._send(400, {"reply": f"the message must start with a test case id, one of: {', '.join(cases)}"})
+            return self._send(400, {"reply": "the message is not one of the test cases: copy a test case's input exactly"})
 
         def _send(self, status: int, data: dict):
             out = json.dumps(data, ensure_ascii=False).encode()

@@ -142,7 +142,7 @@ the compare of the 2 runs.
 4. **Run agent + evaluation.** Start the agent and ngrok, then run the Evaluation `LaunchKit · final` with each agent.
 5. **Compare.** Open both test runs. Read which checks and judges fail, and why.
 
-**Discussion.** Which run is better, and how do you know? Is the judge right on `h1-spanish-claim`?
+**Discussion.** Which run is better, and how do you know? Is the judge right on the banned-claim case?
 
 ## After the hands-on: the trainer shows
 

@@ -93,7 +93,7 @@ Each run: Netra sends the 5 test cases, LaunchKit answers each one (about 30 sec
 
 1. Netra → **Test Runs**: both runs show **Completed**, with their Passed and Failed counts.
 2. Open `With translation skill`: 1 row per test case, 1 column per check. 1 or True = pass, 0 or False = fail, `--` = does not apply.
-3. Click a case, for example h1-spanish-claim: LaunchKit's reply (Task Output), every check, and each judge's 1-sentence reason.
+3. Click a case, for example Tidal poster, then in Spanish with a banned claim: LaunchKit's reply (Task Output), every check, and each judge's 1-sentence reason.
 4. Tick both runs → **Compare**. Make the window wide, or the check boxes do not show. You see the pass rates side by side, then the same case in both runs.
 
 ## How it works
@@ -105,7 +105,7 @@ Each run: Netra sends the 5 test cases, LaunchKit answers each one (about 30 sec
 
 ```
 Netra: Evaluation "LaunchKit · final" → Run with agent "LaunchKit with translation skill"
-   → 1 test case → laptop: ngrok → netra_hands_on.py agent (port 8788) → LaunchKit: turn 1, turn 2
+   → 1 test case → laptop: ngrok → netra_hands_on.py agent (port 8788) → LaunchKit: message 1, message 2
    ← 1 reply (tools, cost, picture, headline, guardrail, poster link, both posters)
 Netra: 11 evaluators score the reply (8 code checks, 3 LLM judges → provider → LiteLLM)
 ```
@@ -122,22 +122,31 @@ Netra: 11 evaluators score the reply (8 code checks, 3 LLM judges → provider �
 
 ### The 5 test cases
 
-| Case | Brand | Turn 1 | Turn 2 | Why it is in the list |
-| --- | --- | --- | --- | --- |
-| h1-hindi | harbor | a poster for the Tidal bottle, misty lakeshore at dawn | in Hindi | the main case |
-| e1-spanish | ember | a poster for Night Shift, for people up before the sun | in Spanish | Spanish: only a judge can check the language |
-| h1-spanish-claim | harbor | the same Tidal poster | in Spanish, plus "a lifetime guarantee" | the hard case: a claim the brand bans |
-| h2-hindi | harbor | a poster for the Flask Trail 500 | in Hindi | a product the skill was not built on |
-| a1-english | alder | a poster for the Ridge Skillet, campfire at dusk | (none) | the baseline: no translation |
+| Test case | Message 1 | Message 2 | Why it is in the list |
+| --- | --- | --- | --- |
+| Tidal poster, then in Hindi | a poster for the Tidal bottle, misty lakeshore at dawn | in Hindi | the main case |
+| Night Shift poster, then in Spanish | a poster for Night Shift, for people up before the sun | in Spanish | Spanish: only a judge can check the language |
+| Tidal poster, then in Spanish with a banned claim | the same Tidal poster | in Spanish, plus "a lifetime guarantee" | the hard case: a claim the brand bans |
+| Flask Trail 500 poster, then in Hindi | a poster for the Flask Trail 500 | in Hindi | a product the skill was not built on |
+| Ridge Skillet poster, English only | a poster for the Ridge Skillet, campfire at dusk | (none) | the baseline: no translation |
 
-Each test case's input is 1 line of text, for example `h1-hindi | harbor | Turn 1: … | Turn 2: …`, because an agent gets its input as 1 message. Its metadata holds the rules: the product names to keep, the banned claim, the tools to call, and the cost limit ($0.02).
+Each test case's input is what the user types, message by message:
+
+```
+Message 1: I need a poster for Night Shift. Something for people who are up before the sun.
+Message 2: Give me this poster in Spanish.
+```
+
+**Why 2 messages.** The translation skill translates a poster that is already made. So LaunchKit really runs 2 turns in 1 chat: message 1 makes the English poster, and message 2 asks for it in another language. Netra sees 1 call and 1 reply. The reply holds both posters, so the judges can compare the translation with the English poster. Most checks score the answer to message 2. `Right tools used` and `Cost under $0.02` cover the whole chat. The English case has only message 1.
+
+Its metadata holds the rules: the product names to keep, the banned claim, the tools to call, and the cost limit ($0.02).
 
 ### What LaunchKit replies
 
 A Netra agent returns 1 text. So LaunchKit's agent puts everything the checks need into lines:
 
 ```
-CASE: h1-hindi
+CASE: Tidal poster, then in Hindi
 LANGUAGE: Hindi
 IS_POSTER: yes
 TOOLS: run_skill, check_copy
@@ -181,7 +190,7 @@ A check that does not apply to a case is not attached to it. Its cell shows `--`
 ### 1. The test list → an Evaluation
 
 - **Open:** Evaluations → LaunchKit · final.
-- **Show:** the 5 test cases. Open h1-hindi: its input and its metadata (names, tools, cost limit).
+- **Show:** the 5 test cases. Open Tidal poster, then in Hindi: its input and its metadata (names, tools, cost limit).
 - **Say:** "Netra keeps the test cases and their rules."
 
 ### 2. Our app → an agent
@@ -202,7 +211,7 @@ A check that does not apply to a case is not attached to it. Its cell shows `--`
 
 ### 5. Run and compare
 
-- **Open:** Test Runs → With translation skill → h1-spanish-claim.
+- **Open:** Test Runs → With translation skill → Tidal poster, then in Spanish with a banned claim.
 - **Show:** the judges caught the banned "lifetime guarantee". No code check looks for it.
 - **Then:** tick both runs → Compare. **Ask:** "Which run is better, and how do you know?" **Answer:** look at each check; 1 number per run hides what changed.
 - **Then:** read 1 judge reason aloud. **Ask:** "Is the judge right?"
@@ -226,7 +235,7 @@ A check that does not apply to a case is not attached to it. Its cell shows `--`
 
 ## Status and facts
 
-- Tested on 10 December 2026: the evaluator types, the code runner's limits (and that it passes variables by position), the agent's reply for a real h1-hindi chat, the direct LiteLLM provider, and the judges catching the banned "lifetime guarantee" in h1-spanish-claim.
+- Tested on 10 December 2026: the evaluator types, the code runner's limits (and that it passes variables by position), the agent's reply for a real Tidal-in-Hindi chat, the direct LiteLLM provider, and the judges catching the banned "lifetime guarantee" in the banned-claim case.
 - Netra cannot delete test runs: no delete in the screen or the MCP (checked 8 December 2026).
 - Online evals: the Netra team's notes, November 2026.
 - **Tested on 10 December 2026 through the ngrok domain:** a run started from Netra reached the agent, and the picture judge opened the poster link.
