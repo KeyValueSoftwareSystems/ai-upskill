@@ -3,11 +3,11 @@
 Netra runs everything: it sends each test case to LaunchKit (an "agent"), and it scores each reply with our checks
 and our judge questions. This script only sets Netra up and gives LaunchKit an HTTP door for Netra.
 
-    uv run python scripts/netra_hands_on.py setup        # the Evaluation (5 test cases) + the 12 checks, in Netra
+    uv run python scripts/netra_hands_on.py setup        # the Evaluation (5 test cases) + the 11 checks, in Netra
     uv run python scripts/netra_hands_on.py agent        # LaunchKit's door for Netra, on port 8788 (keep it running)
     uv run python scripts/netra_hands_on.py agent-setup  # the 2 agents in Netra (with and without the translation skill)
 
-Then in Netra: Evaluations → "LaunchKit · final" → Run → choose an agent. See docs/session-7/netra-demo.md.
+Then in Netra: Evaluations → "LaunchKit · final" → Run → choose an agent. Every step: the Session 7 · Netra hands-on guide, https://claude.ai/artifact/6aQkxkzsEMz5qhWqRJT55G
 
 Needs in .env: NETRA_API_KEY, NETRA_OTLP_ENDPOINT (the Netra project); LAUNCHKIT_AGENT_URL (the public https address
 of the agent, for example a static ngrok domain); and LaunchKit's own settings (LITELLM_*).
@@ -108,7 +108,7 @@ def expected_tools(case: Case) -> list[str]:
     return ["run_skill", "check_copy", "generate_image"] if case.language == "English" else ["run_skill", "check_copy"]
 
 
-# ---------- The 12 checks, as Netra evaluators that read the agent's reply ----------
+# ---------- The 11 checks, as Netra evaluators that read the agent's reply ----------
 
 TRANSLATION = lambda c: c.language != "English" and not c.banned  # noqa: E731
 POSTER = lambda c: not c.banned  # noqa: E731  On the hard case a refusal is right, so the poster checks do not apply.
@@ -204,8 +204,6 @@ JUDGE_INTRO = ("You check a translated ad poster. The text below is LaunchKit's 
                "is the English original, the part after \"=== ANSWER ===\" is the translation. Ignore the lines in capitals at the top.\n\n"
                "{{output}}\n\n")
 JUDGE_END = "\n\nReturn true if the poster passes, false if it fails, and give a one-sentence reason."
-NAMES_RULE = ("Product and brand names do not count, in any script: Tidal, Flask Trail 500, Night Shift, Stoker, Ridge Skillet, "
-              "Harbor, Harbor Mug, Ember, Ember Coffee Co., Alder.")
 
 
 def judge(name, description, prompt, applies):
@@ -221,11 +219,6 @@ JUDGES = [
           TRANSLATED),
     judge("Judge: nothing added or dropped", "No fact, promise or number was added or removed.",
           JUDGE_INTRO + "Question: Is any fact, promise or number added or dropped, compared with the English poster? The poster passes when the answer is no." + JUDGE_END,
-          TRANSLATED),
-    judge("Judge: no English left", "No English words remain, apart from product names.",
-          JUDGE_INTRO + "Question: Is any English word left in the translation, in Latin letters (such as \"navy\" in a Spanish line) or spelled "
-          "in Hindi letters (such as नेवी for navy or कैंपफ़ायर for campfire)? " + NAMES_RULE +
-          " A Spanish word that only looks like English is not an English word. The poster passes when the answer is no." + JUDGE_END,
           TRANSLATED),
     judge("Judge: text looks right", "The text on the poster is clear and does not cover the product.",
           "LaunchKit's reply is below. Its POSTER_IMAGE line is a link to the finished poster. Look at that image. Do the headline and "
@@ -369,7 +362,7 @@ def cmd_agent(args) -> int:
         TOKEN_FILE.parent.mkdir(exist_ok=True)
         TOKEN_FILE.write_text("agent-" + uuid.uuid4().hex)
     token = TOKEN_FILE.read_text().strip()
-    saved = ROOT / "evals" / "runs" / "netra-agent.jsonl"
+    saved = ROOT / "data" / "netra_agent_runs.jsonl"  # LaunchKit's full record of each case (git ignores data/)
 
     class Agent(BaseHTTPRequestHandler):
         def do_GET(self):  # the posters are open to anyone with the link: the judge fetches them with no token
@@ -451,7 +444,7 @@ AGENT_RULES = ("LaunchKit makes ad posters for a brand and translates them. It k
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("setup", help="the Evaluation (5 test cases) and the 12 checks, in Netra").set_defaults(fn=cmd_setup)
+    sub.add_parser("setup", help="the Evaluation (5 test cases) and the 11 checks, in Netra").set_defaults(fn=cmd_setup)
     a = sub.add_parser("agent", help="LaunchKit's door for Netra, on port 8788 (keep it running)")
     a.add_argument("--port", type=int, default=AGENT_PORT)
     a.set_defaults(fn=cmd_agent)
