@@ -31,6 +31,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -109,8 +110,13 @@ LABELS = {
 
 def case_input(case: Case) -> str:
     """The test case's input: what Maya types, message by message. The agent finds the case by this exact text."""
-    text = f"Message 1: {case.turn1}"
-    return text + (f"\nMessage 2: {case.turn2}" if case.turn2 else "")
+    text = f"Message 1: {case.turn1}"  # 1 line: Netra puts it into the agent's JSON body as it is
+    return text + (f" | Message 2: {case.turn2}" if case.turn2 else "")
+
+
+def plain(text: str) -> str:
+    """The input without the "Message 1:" labels, spaces or case, so a person can type the 2 messages without them."""
+    return " ".join(re.sub(r"message \d+:", " ", text.lower()).split())
 
 
 def expected_tools(case: Case) -> list[str]:
@@ -369,7 +375,7 @@ def cmd_agent(args) -> int:
 
     settings_by_skill = {s: skill_settings(s) for s in ("on", "off")}
     cases = {c.id: c for c in load_cases()[1]}
-    by_input = {case_input(c): c.id for c in chosen_cases()}  # a test case's input text → its case
+    by_input = {plain(case_input(c)): c.id for c in chosen_cases()}  # a test case's input text → its case
     public = os.environ.get("LAUNCHKIT_AGENT_URL", "").rstrip("/")
     if not TOKEN_FILE.exists():  # the agent's address is public, so it answers only callers with this token
         TOKEN_FILE.parent.mkdir(exist_ok=True)
@@ -402,7 +408,7 @@ def cmd_agent(args) -> int:
             except ValueError:
                 body = {}
             message = str(body.get("message") or "").strip()
-            case_id = by_input.get(message) or message.split("|", 1)[0].strip()
+            case_id = by_input.get(plain(message)) or message.split("|", 1)[0].strip()
             current = settings_by_skill[skill]
             if case_id in cases:  # a test case: the whole chat of 2 turns, as in part 1
                 record = asdict(run_chat(cases[case_id], 1, f"netra-agent-{skill}", skill, current.model, current, None, run_main))

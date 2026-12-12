@@ -78,7 +78,9 @@ The agent listens on port 8788, and ngrok passes Netra's calls to it. On its fir
 
 1. Run `uv run python scripts/netra_hands_on.py agent-setup`. It makes 2 agents in Netra, `LaunchKit with translation skill` and `LaunchKit without translation skill`, at your ngrok address.
 2. For each agent: Netra → **Agents** → open the agent → **Edit Agent** → **Auth** → Auth Type **Bearer Token** → Token = the value in data/netra_agent_token.txt → **Save changes**.
-3. Click **Test agent**. It runs 1 real chat (about 30 seconds) and shows LaunchKit's reply.
+3. Click **Test agent**. As the message, paste the input of 1 test case from [The 5 test cases](#the-5-test-cases). Example: `I need a poster for Night Shift. Something for people who are up before the sun. | Give me this poster in Spanish.` The "Message 1:" and "Message 2:" labels are optional. It runs 1 real chat (about 30 seconds) and shows LaunchKit's reply.
+
+   Why: a test case is a chat of 2 messages. Netra has a multi-turn mode, but there an LLM plays the user and writes its own messages, so we cannot give our exact 2 messages. So each test case is single-turn, and the input puts both messages in 1 line, with `|` between them. LaunchKit's agent finds the test case with the same text and runs its 2 messages. Other text matches no test case, so the agent returns a 400.
 
 ### Step 9. Run the test cases in Netra
 
@@ -130,11 +132,10 @@ Netra: 11 evaluators score the reply (8 code checks, 3 LLM judges → provider �
 | Flask Trail 500 poster, then in Hindi | a poster for the Flask Trail 500 | in Hindi | a product the skill was not built on |
 | Ridge Skillet poster, English only | a poster for the Ridge Skillet, campfire at dusk | (none) | the baseline: no translation |
 
-Each test case's input is what the user types, message by message:
+Each test case's input is what the user types, message by message, on 1 line:
 
 ```
-Message 1: I need a poster for Night Shift. Something for people who are up before the sun.
-Message 2: Give me this poster in Spanish.
+Message 1: I need a poster for Night Shift. Something for people who are up before the sun. | Message 2: Give me this poster in Spanish.
 ```
 
 **Why 2 messages.** The translation skill translates a poster that is already made. So LaunchKit really runs 2 turns in 1 chat: message 1 makes the English poster, and message 2 asks for it in another language. Netra sees 1 call and 1 reply. The reply holds both posters, so the judges can compare the translation with the English poster. Most checks score the answer to message 2. `Right tools used` and `Cost under $0.02` cover the whole chat. The English case has only message 1.
@@ -226,6 +227,7 @@ A check that does not apply to a case is not attached to it. Its cell shows `--`
 | --- | --- | --- |
 | The login page, or a grey page | the demo instance signed you out, or is slow | sign in again; reload |
 | api.demo.getnetra.ai answers 504 | Netra's backend is down | tell the Netra team; wait |
+| Test agent returns 400: "the message is not one of the test cases" | the message is not the input of a test case | paste a test case's input; keep both messages and the `|` |
 | Test agent fails, or a run's cases fail at once | the agent or ngrok is not running, or the token is wrong | start both (step 7); check the Bearer token |
 | A case stays "running" for minutes | LaunchKit cannot reach LiteLLM | join the KeyValue network or VPN |
 | A judge cell: Evaluation failed | the provider cannot reach the model | check Settings → Provider |
