@@ -1110,20 +1110,19 @@ autoPos+=10;
   const m=(v,run)=>v==="x"?`<span class="yn" style="background:var(--ink-2)" data-b="${run+1}" data-fx="pop" data-gap=".05">–</span>`
     :`<span class="yn ${v==="1"?"y":"n"}" data-b="${run+1}" data-fx="pop" data-gap=".05">${v==="1"?"✓":"✕"}</span>`;
   slide({eyebrow:"Dataset · a list of test requests",q:"Which cases go on the test list, and how many times do we run each one?",html:`
-    <div class="paper" style="${at(70,180,860,540)}padding:22px 30px" data-b="0" data-fx="rise">
+    <div class="paper" style="${at(70,180,860,510)}padding:22px 30px" data-b="0" data-fx="rise">
       <table class="tbl"><tr><th>The dataset · no translation skill</th><th>Try 1</th><th>Try 2</th><th>Try 3</th></tr>
       ${rows.map(r=>`<tr><td><i class="tag" style="background:var(--${r[0].toLowerCase()})"></i>${r[1]} <span style="font:500 17px/1 var(--mono);color:var(--ink-2);margin-left:6px">${r[2]}</span></td>${[0,1,2].map(k=>`<td>${m(r[3][k],k)}</td>`).join("")}</tr>`).join("")}
       </table>
-      <p style="font:500 17px/1.3 var(--display);color:var(--ink-2);margin-top:14px">Pass: a poster, in the asked language, with the product name as written in English. – : no English poster, so nothing to translate.</p>
-      <p style="font:500 17px/1.3 var(--display);color:var(--ink-2);margin-top:6px">The words fit on the picture, in the posters these runs made: Hindi 5 of 7, Spanish 1 of 9.</p>
-      <p style="font:500 17px/1.3 var(--display);color:var(--ink-2);margin-top:6px">The list also asks for the same three posters in English, to check that nothing else broke: 9 requests.</p>
+      <p style="font:500 17px/1.3 var(--display);color:var(--ink-2);margin-top:14px">✓ The poster came back in Hindi or Spanish, and the product name stayed in English. – No English poster on this try, so nothing to translate.</p>
+      <p style="font:500 17px/1.3 var(--display);color:var(--ink-2);margin-top:6px">9 requests in all: these 6, and the same 3 posters in English only, to check that nothing else broke.</p>
     </div>
     <svg class="abs" style="left:0;top:0" width="1600" height="900"><rect id="s13ring" x="84" y="0" width="832" height="52" rx="26" fill="none" stroke="var(--series-2)" stroke-width="5" data-b="4" data-fx="draw"/></svg>
     <div class="sticky" style="${at(990,330,380)}--r:-3deg;font-size:36px" data-b="4" data-fx="slap" data-d=".6">One run of a case can pass, and the next can fail.</div>`,
-    on:{4:tl=>{const tr=stage.querySelectorAll(".tbl tr")[4],ring=stage.querySelector("#s13ring");if(tr&&ring){const s=stage.getBoundingClientRect(),k=s.width/1600,r=tr.getBoundingClientRect();ring.setAttribute("y",(r.top-s.top)/k+(r.height/k-52)/2)}}},
+    on:{4:tl=>{const tr=stage.querySelectorAll(".tbl tr")[3],ring=stage.querySelector("#s13ring");if(tr&&ring){const s=stage.getBoundingClientRect(),k=s.width/1600,r=tr.getBoundingClientRect();ring.setAttribute("y",(r.top-s.top)/k+(r.height/k-52)/2)}}},
     
     notes:{point:"The dataset is 9 requests, each run three times. The same case can pass on one try and fail on the next, so one run proves little.",
-      room:"Walk through the table: one row per request, one column per try. Point to Night Shift in Hindi, one pass and two fails for the same request. The hands-on ran 5 of these requests in Netra.",
+      room:"Walk through the table: one row per request, one column per try. Point to Night Shift in Hindi, one pass and two fails for the same request. The hands-on ran 5 requests in Netra: 3 from this list and 2 harder ones.",
       source:"Real LaunchKit answers with no translation skill, 4 December 2026."}});
 })();
 
