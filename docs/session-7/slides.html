@@ -1302,11 +1302,20 @@ slide({pos:192,eyebrow:"After · pictures and video · a real run at Pencil",q:"
 (()=>{
   const st=[["Hear","speech to text","The right words, with names, numbers and addresses. Through noise and accents."],["Think","the model","The right intent. The right tool. No invented facts."],["Speak","text to speech","A natural sound. Product names said right."]];
   slide({pos:195,eyebrow:"After · voice",q:"What changes when the output is a voice?",html:
-    st.map((s,i)=>`<div class="paper" style="${at(70+i*495,190,450,230)}--r:${[-1,1,-1][i]}deg;padding:20px 22px" data-b="${i}" data-fx="pop" data-d=".2">
+    st.map((s,i)=>`<div class="paper" style="${at(70+i*495,190,450,230)}--r:${[-1,1,-1][i]}deg;padding:20px 22px" data-b="${i}" data-fx="pop" data-d=".2" data-out="8">
       <h4 style="font-size:34px">${s[0]}</h4><div class="mono" style="font-size:15px;color:var(--ink-2);letter-spacing:.08em;text-transform:uppercase;margin-top:4px">${s[1]}</div>
       <p style="font:500 20px/1.3 var(--display);color:var(--ink-2);margin-top:12px">${s[2]}</p></div>`).join("")
-    +`<svg class="abs" style="left:0;top:0" width="1600" height="900">${[0,1].map(i=>`<path d="M${70+i*495+456} 305 h18" stroke="var(--pop)" stroke-width="5" stroke-linecap="round" data-b="${i+1}" data-fx="fade"/><path d="M${70+i*495+468} 295l10 10l-10 10" fill="none" stroke="var(--pop)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" data-b="${i+1}" data-fx="fade"/>`).join("")}</svg>
-    <div class="paper" style="${at(70,450,1460,190)}padding:18px 24px" data-b="3" data-fx="rise">
+    +`<svg class="abs" style="left:0;top:0" width="1600" height="900">${[0,1].map(i=>`<path d="M${70+i*495+456} 305 h18" stroke="var(--pop)" stroke-width="5" stroke-linecap="round" data-b="${i+1}" data-fx="fade" data-out="8"/><path d="M${70+i*495+468} 295l10 10l-10 10" fill="none" stroke="var(--pop)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" data-b="${i+1}" data-fx="fade" data-out="8"/>`).join("")}</svg>
+    <div class="abs lab" style="${at(70,470,1460)}font-size:28px" data-b="3" data-fx="fade" data-out="8">A late answer feels wrong, even when the words are right.</div>
+    <div class="abs lab" style="${at(70,530,1460)}font-size:28px" data-b="4" data-fx="fade" data-out="8">People talk over the agent, speak with accents and pause to think.</div>
+    <div class="abs lab" style="${at(70,590,1460)}font-size:28px" data-b="5" data-fx="fade" data-out="8">The agent must listen and speak at the same time, and know when to stop.</div>
+    <div class="abs lab" style="${at(70,650,1460)}font-size:28px" data-b="6" data-fx="fade" data-out="8">Noise, bad phone lines and unusual names are easy to mishear.</div>
+    <div class="abs lab" style="${at(70,710,1460)}font-size:28px" data-b="7" data-fx="fade" data-out="8">Every step, from hearing to speaking, adds its own delay.</div>
+    <div class="abs mono" style="${at(70,196)}font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:var(--chalk-2)" data-b="8" data-fx="fade">Multi-turn evals</div>
+    <div class="sticky" style="${at(70,236,440)}--r:-2deg;font-size:34px;padding:20px 24px" data-b="8" data-fx="slap">Is one good answer enough?</div>
+    <div class="sticky" style="${at(570,236,440)}--r:1.5deg;font-size:34px;padding:20px 24px" data-b="9" data-fx="slap">What if the caller corrects the agent on turn 3?</div>
+    <div class="sticky" style="${at(1070,236,440)}--r:-1deg;font-size:34px;padding:20px 24px" data-b="10" data-fx="slap">Does the agent still remember turn 1 at turn 8?</div>
+    <div class="paper" style="${at(70,450,1460,190)}padding:18px 24px" data-b="11" data-fx="rise">
       <div style="font:600 21px/1.2 var(--display)">The conversation has a clock</div>
       <svg width="1030" height="118" style="display:block;margin-top:10px" overflow="visible">
         <text x="0" y="30" font-size="16" fill="var(--ink-2)" font-family="var(--mono)">caller</text><text x="0" y="78" font-size="16" fill="var(--ink-2)" font-family="var(--mono)">agent</text>
@@ -1320,11 +1329,16 @@ slide({pos:192,eyebrow:"After · pictures and video · a real run at Pencil",q:"
         <text x="925" y="114" text-anchor="middle" font-size="17" font-weight="700" fill="var(--series-2)">silence</text>
       </svg>
     </div>
-    <div class="abs chip" style="${at(70,668)}font-size:20px" data-b="4" data-fx="left"><i class="lamp"></i>Netra scores: word errors, how fast speech becomes text, noise, pronunciation, pace</div>
-    <div class="abs chip" style="${at(70,724)}font-size:20px" data-b="5" data-fx="left"><i class="lamp red"></i>Netra does not score: interruptions, the agent's own delay</div>`,
+    <div class="abs chip" style="${at(70,668)}font-size:20px" data-b="12" data-fx="left"><i class="lamp"></i>Netra scores: word errors, how fast speech becomes text, noise, pronunciation, pace</div>
+    <div class="abs chip" style="${at(70,724)}font-size:20px" data-b="13" data-fx="left"><i class="lamp red"></i>Netra does not score: interruptions, the agent's own delay</div>`,
     src:"Netra, November 2026",
     notes:{point:"A voice agent hears, thinks and speaks, and each stage needs its own checks. The conversation also has a clock. Netra checks the words and the sound, but not the delay or interruptions.",
       room:"Ask the room whether a call passes when the agent says the right words two seconds late. No voice work is built in this session.",
+      more:[
+        ["Click by click","Hear, Think, Speak, one card per click. Then five plain lines on what makes voice harder: timing, interruptions and accents, listening while speaking, noise and names, and a delay at every step. Then three multi-turn questions, then the clock panel, then the two Netra chips."],
+        ["Multi-turn testing","Three questions on yellow notes: Is one good answer enough? What if the caller corrects the agent on turn 3? Does the agent still remember turn 1 at turn 8? The point: test whole conversations, not single replies. Simulated callers play a persona with a goal; the check is the final state (was the booking changed) plus a judge on the transcript."],
+        ["Be careful","The Netra chip on this slide says Netra does not score interruptions or the agent's own delay. Those come from call-log timestamps and your own script, not from Netra."]
+      ],
       source:"Sierra, τ-voice: benchmarking real-time voice agents on real-world tasks, 1 May 2026 · Netra, November 2026."}});
 })();
 
