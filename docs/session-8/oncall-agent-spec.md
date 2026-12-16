@@ -1,41 +1,49 @@
 # Session 8 spec: the LaunchKit on-call agent
 
-Status: approved design, ready to plan · 16 December 2026 · Branch `session-08-long-running`
+Status: design for review · 16 December 2026 · Branch `session-08-long-running`
+
+Every claim about Netra in this document was checked against Netra's source on 16 December 2026: the backend
+(`combat-ai-core`), the web app (`combat-fe`), the Python SDK (`netra-sdk-py`, no relevant change between the v1.3.0
+LaunchKit pins and HEAD), the docs (`netra-ai-docs`) and the known-issues log (`chronicles-of-netra`). Source paths are
+given where a fact drives a design choice. Section 12 lists what still has to be confirmed by running it.
 
 ## 1. What we are building and why
 
-Session 8 teaches long-running agents (see the session plan, "Long-running agents: an on-call agent for LaunchKit",
-ten stops). The session team builds **one complete, working on-call agent** in this repo and demos it live, end to end.
+Session 8 teaches long-running agents (the session plan "Long-running agents: an on-call agent for LaunchKit", ten
+stops). The session team builds **one complete, working on-call agent** in this repo and demos it live, end to end.
 
 The demo story, one incident:
 
 1. LaunchKit is serving poster requests. A fault switch makes about a third of image generations fail on the main
-   image provider (`gpu`).
-2. Netra's error-rate alert rule fires and posts to the Slack channel `#launchkit-oncall`.
-3. The on-call worker sees the alert in Slack, opens **one** incident, and replies in the alert's thread: "Investigating".
-4. The agent investigates through the **Netra MCP** (failing traces, their spans, the error messages) and keeps an
-   incident timeline file.
-5. It posts its finding and a proposed fix in the thread: "Image generations fail on provider `gpu`. Switch to
-   `litellm`." with **Approve** and **Reject** buttons.
+   image provider (`gpu`). Each failed request is a failed trace in Netra.
+2. Netra's error-rate alert rule fires and posts `🔴 Critical: LaunchKit image errors` to the Slack channel
+   `#launchkit-oncall`.
+3. The on-call listener sees it and starts **one** incident. The agent replies in the alert's thread: "Investigating".
+4. The agent investigates through the **Netra MCP** (failing traces, their spans, the exception messages and the
+   `image.provider` attribute) and keeps an incident timeline file.
+5. It posts its finding and a proposed fix in the thread: "Image generations fail on provider `gpu`
+   (`upstream 503`). Switch to `litellm`." with **Approve** and **Reject** buttons.
 6. It waits, costing nothing, until an approver clicks. On wake it re-checks the facts before acting.
-7. It applies the fix **exactly once**: one write to a runtime flag that the LaunchKit server reads on every call.
-8. It watches the error rate for a verification window. A check in code, not the agent, decides "recovered".
+7. It applies the fix **exactly once**: one write to a runtime flag file that LaunchKit reads on every image call.
+8. It reads the error rate each minute for a verification window. A check in code, not the agent, decides
+   "recovered".
 9. It posts a postmortem built from the timeline and closes the incident. If it is not recovered, or nobody approves
    in time, it pages a person.
 
-During the demo we also kill the worker mid-fix and show the fix still happens once.
+During the demo we also kill the worker mid-incident and show the fix still happens once.
 
-Why this shape: each step is one of the plan's stops made concrete (section 10 maps them). The model chooses the
+Why this shape: each step is one of the plan's stops made concrete (section 11 maps them). The model chooses the
 investigation steps; everything that touches production goes through code the model can't change.
 
 ## 2. Goals, non-goals, anti-goals
 
 Goals
-- A live demo on real LaunchKit traffic, real Netra alerts, real Slack, a real model making the decisions.
-- The same incident runs offline in a check with a fake clock (Temporal's time-skipping test environment), fakes for
-  Slack, Netra and the model, in seconds.
+- A live demo on real LaunchKit traffic, a real Netra alert, real Slack, a real model making the decisions.
+- The same incident runs offline in a check with a fake clock (Temporal's time-skipping test environment) and fakes
+  for Slack, Netra and the model, in seconds.
 - Kill the worker at any point; on restart the incident carries on and no action happens twice.
-- Ten alerts for one failure make one incident.
+- Every Netra message about one failure (trigger, escalation, back to warning, resolved, and Slack's duplicate
+  deliveries) lands in one incident.
 
 Non-goals
 - The agent writing or deploying code. Its fixes are runtime setting changes from an allowed list. It may *suggest*
@@ -47,88 +55,172 @@ Non-goals
 
 Anti-goals (it "works" but the demo fails)
 - The agent says "resolved" and nothing in code checked it.
-- The fix is applied twice (two writes, two Slack "applied" messages) after a restart or a double click.
+- The fix is applied twice (two writes, two "applied" posts) after a restart or a double click.
 - The agent acts on a 20-minute-old approval when the system already recovered by itself.
 - Limits that live only in the prompt.
-- A demo that only works with a scripted model: the model's decisions must be real.
+- A demo that only works with a scripted on-call model: its decisions must be real.
+- "Recovered" because traffic stopped: a quiet minute must not pass as a healthy one.
 
-## 3. Constraints we found
+## 3. Verified facts that shape the design
 
-Netra (docs at https://docs.getnetra.ai, checked 16 December 2026)
-- Alert rules are created in the Netra UI only (Alert Rules → Create Alert Rule): scope Trace or Span, metric
-  Error Rate ("percentage of failed requests"), operator, threshold, optional time window, optional filters
-  (Model, Tenant ID, Environment, Service). Contact points available for alerts today: **email and Slack**.
-- The Slack alert message format is not documented, but we have seen one (an online-eval alert, 16 December 2026,
-  in the "Amal Test" project). What it shows:
-  - It is posted by the Slack app **Netra** (APP badge) as a rich message: an orange side bar, so the content sits in
-    an attachment's blocks, not in the message's plain `text`. The parser must read `attachments[].blocks` (and fall
-    back to `text`).
-  - Title: `<status emoji> <transition>: <alert name>`, e.g. `🟠 Back to warning: 2222…`. Then one sentence of summary.
-  - Fields: Online eval, Organization, Project, Scope, and a time ("Downgraded at Dec 16, 2026 at 5:15 AM UTC").
-  - Sections "Recovered" and "Still breaching", each listing checks as: metric name, its threshold in words
-    ("Critical when below 50% for 30 days"), a status dot (🟢/🟠/🔴) and the value ("51.14%").
-  - Rules have **two levels, warning and critical**, and Netra posts on **state changes** (breach, upgrade,
-    downgrade, recovered), not on every evaluation.
-  - The link is a **View Alert** button (the alert's page in Netra), not a trace link. The agent finds the traces
-    itself through the MCP.
-  The error-rate alert we will use may label its fields differently ("Metric" instead of "Online eval"). Spike 1 still
-  captures one as raw JSON before the parser is written.
-- Because posts are state changes, one incident sees a few messages (warning, then critical, then back to warning,
-  then recovered), not a flood. The intake still groups them into one incident.
-- Trace queries from code: the SDK `Netra.usage` API has no error or status field. The **Netra MCP** has
-  `netra_query_traces` (with `has_error`, time range, session/user filters, cursor paging), `netra_get_trace_by_id`
-  (all spans of a trace) and `netra_get_session_details`. Endpoint `https://api.getnetra.ai/mcp`, header `x-api-key`.
-  Session 6 used it (`docs/session-6/reference.md` §5–6, `scripts/dashboards.py` has a raw JSON-RPC client).
-- Error rate from code: `Netra.dashboard.query_data(scope=..., metrics=Metrics(measure=Measure.ERROR_RATE, ...),
-  filter=FilterConfig(start_time, end_time, group_by=MINUTE, filters=[...]))`. The response is an undocumented dict
-  (spike 3).
+### 3.1 How Netra counts an error
 
-LaunchKit today
-- Image provider: `image_provider()` in `launchkit/adapters/gpu_images.py` reads the env on every call
-  (`gpu` | `litellm` | `placeholder`); `RealImages.generate` in `launchkit/adapters/image_providers.py` branches on it.
-  Nothing fails over by itself. `make_images` returns `FakeImages` when `settings.image_mode == "fake"`.
-- `Settings` (`launchkit/settings.py`) is frozen and read once at import. The worker is a different process, so it
-  can't change the server's env: the fix needs a shared flag file read per call (section 6.1).
-- Tracing: `launchkit/observability.py` (`netra-sdk==1.3.0`), root span `turn`, ids on every span. A tool that raises
-  inside Agno may be turned into a tool result and **not** mark the trace as failed. We must make a failed image
-  generation mark its span and the turn as errors, or Netra's error rate never moves (spike 2).
-- Models go through the LiteLLM proxy with the OpenAI client and Agno (`launchkit/adapters/models.py`). No anthropic
-  SDK. Agno has MCP tools support; `mcp>=1.20` is already a dependency.
-- Traffic: `scripts/traffic.py` runs research turns with a scripted or real model and `image_mode="fake"`. It makes no
-  images, so we need poster traffic (section 6.2).
+- A span counts as an error **only if it has an event named `exception`**. OTel status ERROR alone does not count
+  (`combat-ai-core/src/telemetry/services/ingestion/error.extract.service.ts:13-45`).
+- A **trace** counts as an error only if its **root span** has `has_error`. An exception on a child span does not mark
+  the trace (`telemetry/queries/trace.query.ts:18`, `alerts/queries/alert.queries.ts:42`).
+- Error Rate (Percentage) = failed / all, over the window (`alerts/queries/alert.queries.ts:80`).
+- In the SDK, a `Netra.start_span(...)` block that exits with an exception sets status ERROR, **records the exception
+  event** and re-raises (`netra-sdk-py/netra/span_wrapper.py:189-197`). `span.set_error(msg)` sets status only, so it
+  does **not** count.
+- Agno 3.1.3 catches an exception raised by a tool and hands it back to the model as a failed tool result; the run
+  completes and the spans stay green (`.venv/.../agno/tools/function.py:2685-2689`). An image error inside an Agno tool
+  call would therefore be invisible to Netra's error rate.
+
+What LaunchKit already does, verified: with a scripted model such as `fake:good`, a poster turn ends with a poster spec
+and the harness draws the picture itself, outside Agno: `make_picture` calls `generate.fn(...)` directly
+(`launchkit/agents/main_agent.py:241-242, 321-337`). An exception there propagates out of `run_main`, out of
+`observability.turn()`'s `Netra.start_span("turn")` (`launchkit/observability.py:106-119`), and the root `turn` span
+gets status ERROR **and** an exception event. So a failing image generation in the poster traffic **is** a failed
+trace for Netra, with no extra marking. The design depends on staying on this path (section 6.2).
+
+### 3.2 Alert rules
+
+- An alert config has one metric, a scope (Trace or Span), filters, and **one or two rules: a WARNING rule and a
+  CRITICAL rule**, each with its own threshold, comparison (above/below) and window (`duration` × second/minute/hour/
+  day) (`alerts/entities/alert-config.entity.ts`, `alert-rules.entity.ts`).
+- Filters for trace scope: environment, service, tenant_id, user_id, session_id, model, provider
+  (`alerts/queries/alert.queries.ts:27-33`; UI list in `combat-fe/src/utils/alertsConfig.ts:23-80`).
+- **Evaluation is scheduled, not on ingest**, despite what the docs say: a repeating job per config every
+  `reEvaluationIntervalSeconds` (default 60, allowed 1 s to 24 h), each run reading the sliding window
+  `now() - duration` (`alerts/services/alert-scheduler.service.ts:32-45`). A trace counts in the window only if its
+  first span started inside it.
+  - Session 6's dry run recorded "15 minutes, the shortest Netra allows" for a Request Count alert
+    (`docs/session-6/alerts.md`). The backend allows less; the UI may not. Spike 1 confirms what the UI lets us set.
+- **Netra notifies only on state changes, never repeatedly while breaching, with no cooldown**
+  (`alerts/services/alert-evaluation.service.ts:383-442`). The transitions and their Slack titles
+  (`alerts/utils/alert-message.ts:144-179`):
+  - `🔴 Critical: <name>` / `🟠 Warning: <name>` (a rule starts breaching)
+  - `🔴 Escalated to critical: <name>`
+  - `🟠 Back to warning: <name>` (critical stops, warning still breaching)
+  - `🟢 Resolved: <name>`
+  One notification per evaluation; CRITICAL is checked first.
+- **Contact points for alerts: email and Slack only.** The backend enum also has webhook and GitHub dispatch, but they
+  are silently dropped for alerts (`alert-evaluation.service.ts:116-159`); they exist only for Automations (prompt,
+  test run, red-team events). No webhook route exists for alerts.
+- Known delivery problems (`chronicles-of-netra/known-issues/nov-2026/backend/performance-audit.md`, BE-PERF-005):
+  Slack delivery has no timeout and the Slack client retries up to ten times over about 30 minutes, and the
+  notification queue runs one job at a time. **Expect late and duplicate Slack alerts.**
+
+### 3.3 The Slack alert message
+
+Built in `notifications/messages/notification-slack.ts:118-134` and `alerts/utils/alert-message.ts`:
+
+- `{"attachments": [{"color", "fallback", "blocks": [...]}]}`, **no top-level `text`**. The parser reads
+  `attachments[0].blocks` (the `fallback` string is a backup).
+- Blocks: a `header` `"<emoji> <Transition>: <alert name>"`, a summary `section`, `section`s of two fields each, an
+  `actions` block with one URL button, a `context` footer.
+- Fields for an Error Rate alert: Current value, Warning threshold, Critical threshold, Metric (`Error Rate`), Warning
+  condition, Critical condition, Organization, Project, Scope (`Trace`), Triggered at. Summary like "Error rate in
+  <Project> has been above the 20% critical threshold for 2 minutes. It's at 33%, 65% over." (Online-eval alerts, like
+  the one seen in Slack on 16 December, use different fields and "Still breaching"/"Recovered" sections; we don't use
+  them.)
+- Button: on a trigger, **View Traces**, a URL to Netra's traces page carrying the org, project, the rule's filters and
+  `startTime`/`endTime` of the breaching window. On Resolved, **View Alert** (the alerts page).
+- **No machine-readable ids**: no alert, rule or config id, no `block_id`, no `metadata`. A message is matched to an
+  incident by project plus alert name.
+- Posted either by an incoming webhook or by `chat.postMessage` with a bot token, depending on the contact point. Both
+  carry a `bot_id` in the Slack event. The workspace already has a Netra Slack app (the 16 December message shows
+  "Netra APP").
+
+### 3.4 Querying Netra from the agent and from code
+
+- **Netra MCP**: `POST https://api.getnetra.ai/mcp`, header `x-api-key`, stateless Streamable HTTP, scoped to the
+  key's project, no rate limit (`mcp/mcp.service.ts:120-122`, `security/guards/api-key.guard.ts:97`). About 70 tools,
+  some hidden unless the org has a feature flag on: trace tools need `TRACES`, `netra_query_metrics` needs
+  `CUSTOM_DASHBOARD` (`mcp/agent/agent-tool-metadata.ts:119,185-186`). Tools the agent gets (read-only):
+  - `netra_query_traces` (`mcp/tools/traces.tools.ts:57-146`): `startTime`, `endTime` (ISO 8601, required), `limit`
+    1–100, `cursor`, `filters[]` of `{field, operator, type, value, key?}` over name, environment, service, metadata
+    (custom attributes, `key: "image.provider"`), `has_error` (`equals` true/false), latency, cost, and more. Returns
+    `{data: [trace], pageInfo}`; each trace has id, root name, times, environment, service, `has_error`, input, output.
+  - `netra_get_trace_by_id`: a flat list of spans, each with `status` (OTLP JSON string), `events` (JSON string;
+    exception events carry `exception.type` and `exception.message`), `metadata` (**all span attributes live here**;
+    the tool's description promises `attributes`, but that field is empty), `has_error`, timings.
+  - `netra_get_trace_field_schema`, `netra_get_trace_filter_values`: what can be filtered on and the values seen.
+  - `netra_query_metrics` (`mcp/tools/metrics.tools.ts`): `measure: "Error Rate"`, `aggregation: "Percentage"`,
+    `groupBy: "minute"`, `startTime`/`endTime` with milliseconds, filters on service/environment/metadata/has_error,
+    optional `dimension` (e.g. `metadata['image.provider']`). At most 2000 buckets.
+  - `netra_get_alert`, `netra_list_alerts`: the alert's config and current state.
+  - Known issue: some `POST /mcp` calls return HTTP 400 for unknown reasons
+    (`chronicles-of-netra/known-issues/oct-2026/backend/mcp-endpoint-per-request-overhead.md`). Retry them.
+- **Error rate from code** (the recovery check): `Netra.dashboard.query_data(...)` POSTs to
+  `/public/dashboard/query-data` (needs the org's `PUBLIC_ENDPOINTS` flag). Without a dimension it returns
+  `{"timeRange": {...}, "data": [{"date": "YYYY-MM-DDTHH:MM:00", "value": number}]}`; on any error it returns `None`
+  (`netra-sdk-py/netra/dashboard/client.py:182-191`). `Netra.dashboard` exists only after `Netra.init`.
+  - **Empty minutes are filled with 0** (`fillMissingDates`). A minute with no traffic reads 0 % errors. The
+    recovery check must also read the **request count** per minute and treat a minute with too few requests as
+    failing.
+  - The current minute is partial: read only completed minutes.
+- `Netra.usage.list_traces` does return `has_error`, `service`, `environment` per trace, but cannot filter on them.
+  We don't use it.
+- Ingestion lag: OTLP → queue → ClickHouse is under a second server-side; the MCP tool's own description says "new
+  traces take a few seconds to appear". The SDK's batch export adds a few seconds. Allow about 15 s.
+- `service` comes from the resource attribute `service.name` (the SDK's `app_name`), `environment` from
+  `deployment.environment` (the SDK's `environment`) (`span.processor.service.ts:155-156`). LaunchKit today hard-codes
+  `app_name="launchkit"` (`launchkit/observability.py:84-90`).
+
+### 3.5 LaunchKit today
+
+- Image provider: `image_provider()` (`launchkit/adapters/gpu_images.py:24`) reads the env on every call.
+  `make_images` (`launchkit/adapters/image_providers.py:107-113`) returns `FakeImages` when `image_mode == "fake"`,
+  the provider is `placeholder`, or no image key is set; `FakeImages` ignores the provider and never fails. It is
+  built once per turn; `generate()` runs once per picture.
+- `Settings` (`launchkit/settings.py`) is frozen and read once at import. The worker can't change another process's
+  env, so the fix needs a shared flag file read per call (6.1).
+- `scripts/traffic.py` calls `run_main` in its own process (no web server) with `image_mode="fake"` and a chosen
+  model; its turns are research, not posters.
+- Models go through the LiteLLM proxy with the OpenAI client and Agno (`launchkit/adapters/models.py`). Agno 3.1.3
+  has MCP tools; `mcp>=1.20` is already a dependency; `scripts/dashboards.py` has a raw JSON-RPC client for the Netra
+  MCP.
 - Existing pieces we do **not** reuse for the agent: `launchkit/jobs/` (hand-built step log) and `ask_on_page`
-  (blocking approval). Temporal replaces both for this worker. They stay as the "hand-built" contrast for stop 9.
+  (blocking approval). Temporal replaces both for this worker; they stay as the "hand-built" contrast for stop 9.
 
-Slack
-- Socket Mode (outgoing websocket): no public URL or tunnel. Needs an app-level token (`connections:write`), a bot
-  token, interactivity on, and the bot invited to `#launchkit-oncall`.
-- Bot scopes: `channels:history` (to see Netra's message), `chat:write`, `users:read` (to show who approved).
-  Events: `message.channels`.
+### 3.6 Slack and Temporal
 
-Repo
-- Python ≥ 3.12, `uv`. New dependencies: `temporalio`, `slack_bolt`. The Temporal CLI (`brew install temporal`) runs
-  the dev server: `temporal server start-dev --db-filename data/temporal.db` (UI on http://localhost:8233).
+- Socket Mode (outgoing websocket): no public URL. Needs an app-level token (`connections:write`), a bot token,
+  interactivity on, event subscription `message.channels` (and `message.groups` if the channel is private), and the
+  bot invited to the channel. Bot scopes: `channels:history` (`groups:history` if private), `chat:write`,
+  `users:read`.
+- Bolt ignores events from its own bot by default. **Netra must not post through our app's token or webhook**, or the
+  listener never sees the alert. Use the Netra Slack app already in the workspace, or a separate incoming webhook.
+- Reading message metadata back needs `include_all_metadata=true` on `conversations.history`/`conversations.replies`.
+- Temporal Python SDK `temporalio`: signal-with-start is `client.start_workflow(..., start_signal=..., start_signal_args=...)`;
+  waits are `workflow.wait_condition(fn, timeout=...)`; time is `workflow.now()`; versioning is `workflow.patched(id)`;
+  tests use `WorkflowEnvironment.start_time_skipping()`, which downloads Temporal's test server once on first use.
+  Dev server: Temporal CLI (`brew install temporal`), `temporal server start-dev --db-filename data/temporal.db`,
+  UI on http://localhost:8233.
 
 ## 4. Approaches considered
 
 Trigger (picked: **Slack Socket Mode**)
-- Slack: Netra posts to a channel, our bot listens over Socket Mode; the incident thread, approval buttons and paging
-  all live in Slack. Costs a Slack app and parsing an undocumented message.
+- Slack: Netra posts to a channel; our bot listens over Socket Mode; the incident thread, approval buttons and paging
+  all live in Slack.
 - Email: poll a mailbox with `imaplib`. Slow, fiddly auth, approval has to live elsewhere.
-- Poll Netra's error rate ourselves: most reliable, but Netra's alert rule is no longer what wakes the agent.
+- Webhook: not possible; Netra does not send alerts to webhooks (3.2).
+- Poll Netra's error rate ourselves: reliable, but Netra's alert rule is no longer what wakes the agent.
 - Whatever the trigger, it becomes one `AlertReceived` value. Checks inject that value directly.
 
 The fix (picked: **runtime setting change from an allowed list**)
 - Settings change: one flag write, easy to make idempotent, check and undo. How AI SRE products act mid-incident.
-- Code change: matches "propose a fix" literally, but brings a deploy mid-incident, minutes-long test runs, repo write
-  access, and limits that live in code the agent can edit. Rejected; the postmortem may suggest code changes.
+- Code change: brings a deploy mid-incident, test runs, repo write access, and limits in code the agent can edit.
+  Rejected; the postmortem may suggest code changes.
 
 Durable execution (picked: **Temporal**)
 - Hand-built on `launchkit/jobs/`: every part visible, ours to maintain.
-- DBOS: library, state in a database, hides the parts.
+- DBOS: a library, state in a database.
 - Temporal: dev server alongside the app; workflow history, durable timers, signals, retries and a time-skipping test
-  environment built in; its web UI shows the step log live. The industry reference (Cursor, Replit, Strada, Town).
-  Picked by the session lead. The hand-built `jobs/` code stays the contrast for stop 9.
+  environment built in; its web UI shows the step log live. Used by Cursor, Replit, Strada, Town. Picked by the
+  session lead. The hand-built `jobs/` code stays the contrast for stop 9.
 
 ## 5. Architecture
 
@@ -137,42 +229,43 @@ Four processes on one laptop:
 ```
  poster traffic (scripts/oncall_traffic.py) ──spans──▶ Netra ──alert──▶ Slack #launchkit-oncall
    runs run_main in its own process,                                      │ (Socket Mode)
-   reads data/runtime/flags.json per call                                 ▼
-                                               Slack listener (uv run launchkit oncall listen)
-                                                 alerts in, button clicks in → Temporal signals
-                                                              │
-                                                              ▼
-                                        Temporal dev server (temporal server start-dev)
-                                                              ▲
-                                                              │
-                                               Temporal worker (uv run launchkit oncall worker)
-                                                 IncidentWorkflow + activities (Slack posts, Netra, model, flags)
+   service launchkit-oncall-demo,                                         ▼
+   reads data/runtime/flags.json per image                 Slack listener (uv run launchkit oncall listen)
+                                                             alerts in, button clicks in → Temporal
+                                                                          │
+                                                                          ▼
+                                                  Temporal dev server (temporal server start-dev)
+                                                                          ▲
+                                                                          │
+                                                   Temporal worker (uv run launchkit oncall worker)
+                                                     IncidentWorkflow + activities (Slack posts,
+                                                     Netra MCP + error-rate reads, model, flags)
 ```
 
-- The LaunchKit "production" is the traffic script itself: like `scripts/traffic.py`, it calls `run_main` in its own
-  process. `launchkit ui` is not in the incident path and need not run. Whichever process calls `run_main` reads the
-  flag file, raises the fault and marks the spans.
-- **The listener and the worker are separate processes** (decided after review). The demo kills the *worker*: the
-  listener stays up, so alerts and Approve clicks that arrive meanwhile become Temporal signals, which the Temporal
-  server holds until the worker is back. Killing the listener is not part of the demo; on start it reads the channel
-  history since its last saved `ts` (`data/incidents/listener.json`) and feeds any missed Netra alerts through the
-  same signal-with-start, which dedupes. A click lost while the listener is down is recovered by clicking again: the
-  buttons stay until the workflow records a decision.
+- "Production" is the traffic script: like `scripts/traffic.py`, it calls `run_main` in its own process.
+  `launchkit ui` is not in the incident path.
+- **The listener and the worker are separate processes.** The demo kills the *worker*; the listener stays up, so
+  alerts and Approve clicks that arrive meanwhile become Temporal signals, which the Temporal server holds until the
+  worker is back. If the listener restarts, it reads the channel history since its last saved `ts`
+  (`data/incidents/listener.json`) and feeds missed Netra messages through the same path; dedupe makes that safe. A
+  click lost while the listener is down is recovered by clicking again: the buttons stay until the workflow records a
+  decision.
 - The traffic process and the worker share only `data/runtime/flags.json` and `data/incidents/`.
-- New code lives in `launchkit/oncall/` (proposed layout, the builder may adjust):
-  `intake.py` (Slack listener, alert parsing), `workflow.py` (IncidentWorkflow, no I/O),
-  `activities.py` (everything with I/O), `actions.py` (the allowed actions), `checks.py` (recovery check),
-  `timeline.py`, `slack_out.py`, `netra.py` (MCP client and error-rate query), `worker.py` (starts both halves).
+- The worker traces itself to Netra under its own service, `launchkit-oncall-agent`, so the agent's own model and MCP
+  calls are visible in Netra **and** don't count toward the demo's alert, which filters on `launchkit-oncall-demo`.
+- New code lives in `launchkit/oncall/` (proposed; the builder may adjust): `intake.py` (listener, parser, dedupe),
+  `workflow.py` (IncidentWorkflow, no I/O), `activities.py`, `actions.py` (allowed actions), `checks.py` (recovery
+  check), `timeline.py`, `slack_out.py`, `netra.py` (MCP client, error-rate and count reads), `limits.py`.
   Plus `launchkit/runtime_flags.py`, used by both sides.
-- CLI: `launchkit oncall listen` and `launchkit oncall worker`. `launchkit fault image --rate 0.33` / `launchkit fault clear` set and
-  clear the fault (writing the flag file).
+- CLI: `launchkit oncall listen`, `launchkit oncall worker`, `launchkit fault image --rate 0.33`,
+  `launchkit fault clear`.
 
 ## 6. Components
 
 ### 6.1 Runtime flags and the fault
 
-`data/runtime/flags.json`, read on every call, written atomically (temp file + rename, as `launchkit/jobs/record.py`
-does):
+`data/runtime/flags.json`, read on every image call, written atomically (temp file + rename, as
+`launchkit/jobs/record.py` does):
 
 ```json
 {
@@ -180,143 +273,158 @@ does):
   "fault": {"image": {"provider": "gpu", "fail_rate": 0.33}},
   "oncall_enabled": true,
   "changes": [
-    {"key": "incident-netra-image-errors-20261216-1:switch_image_provider", "field": "image_provider",
+    {"key": "incident-launchkit-image-errors-20261216T1041:switch_image_provider", "field": "image_provider",
      "from": "gpu", "to": "litellm", "by": "oncall", "approved_by": "U123", "at": "2026-12-16T10:42:00Z"}
   ]
 }
 ```
 
 - `image_provider()` reads `flags.json` first, then the env as today. A missing file means today's behaviour.
-- The fault is keyed to a provider: when the active provider is `fault.image.provider`, generation raises
-  `ImageProviderError("provider gpu: upstream 503")` with probability `fail_rate`. Switching provider recovers.
-- The demo does **not** need the real GPU or paid image calls: `make_images` returns `FakeImages` for
-  `image_mode="fake"` (also for `placeholder` or no image key). `FakeImages` ignores the provider today; make it read
-  the provider flag and apply the fault, so "gpu" and "litellm" are both fakes with different names and the fault applies
-  to "gpu" only. (The plan: "the clock and the generators are fake; the model's decisions are real.")
-- A failed generation sets the image span to error (`span.set_error(...)`, attribute `image.provider`) and the `turn`
-  span to error, so the trace counts as failed for Netra. Spike 2 confirms Netra counts it.
-- `changes` is the change log. Each change carries the idempotency key. Applying a change whose key is already in the
-  log is a no-op that returns the logged result.
+- `FakeImages.generate` (and `RealImages.generate`) read the provider and the fault on each call. When the active
+  provider equals `fault.image.provider`, it raises `ImageProviderError("provider gpu: upstream 503")` with
+  probability `fail_rate`. Switching provider recovers.
+- Each generation runs inside `Netra.start_span("generate_image", attributes={"image.provider": <provider>})`. On a
+  failure the block exits with the exception, so this child span gets the exception event and the attribute the
+  agent needs; the exception carries on up to the `turn` root span, which makes the **trace** count as failed (3.1).
+- The demo needs neither the real GPU nor paid image calls: the traffic uses `image_mode="fake"`, so "gpu" and
+  "litellm" are both fakes with different names, and the fault applies to "gpu" only. (The plan: "the clock and the
+  generators are fake; the model's decisions are real.")
+- `changes` is the change log. Each change carries its idempotency key. Applying a change whose key is already logged
+  is a no-op that returns the logged entry.
 
 ### 6.2 Poster traffic
 
-`scripts/oncall_traffic.py`: a steady stream of poster turns through `run_main` (like `scripts/traffic.py`), each
-calling `generate_image`, with `NETRA_ENV=production`, one service/environment the alert rule filters on. Roughly one
-turn every 3–5 seconds across 3 workers, so a 5-minute window has 60+ traces. To keep it cheap and deterministic the
-traffic uses a scripted model that always calls `generate_image` (add one to `launchkit/adapters/fakes.py` if no
-existing fake does). Only the on-call agent uses a real model.
+`scripts/oncall_traffic.py`, modelled on `scripts/traffic.py`:
+- Poster requests ("Make a poster for …") through `run_main` with the scripted model `fake:good`, so the picture is
+  drawn by the harness outside Agno and an image error fails the turn (3.1). **Do not route the picture through an
+  Agno tool call**; Agno would swallow the error.
+- `image_mode="fake"`, `NETRA_ENV=production`, and service `launchkit-oncall-demo`: `observability.setup()` takes the
+  service name from a new `LAUNCHKIT_SERVICE` env var (default `launchkit`) instead of the hard-coded `"launchkit"`.
+- About one turn every 2 seconds (3 workers), so each minute has 20–40 traces and a minute's error rate is meaningful.
+- Prints each turn's outcome, so the room sees failures start and stop.
 
-### 6.3 Alert intake
+### 6.3 Alert intake (the listener)
 
-- The Slack listener watches `#launchkit-oncall` for messages from Netra's integration (match the bot/app id from
-  spike 1, configured as `NETRA_SLACK_BOT_ID`). It parses them into:
-  `AlertReceived(alert_name, project, transition, level, checks, at, alert_url, slack_channel, slack_ts, raw)`, where
-  `transition` is the title's word(s) before the colon, `level` is `critical` | `warning` | `recovered` (from the title
-  and the status dots), `checks` is the list of `(metric, threshold_text, level, value)` under "Still breaching", and
-  `alert_url` is the View Alert link.
-  - A message whose level is `warning` or `critical` opens or joins an incident.
-  - A `recovered` message never opens one. For an open incident it is a signal `netra_recovered`, noted in the
-    timeline. It is **not** the verification: our check in code still decides.
-  - Unparseable Netra messages are logged and answered in-thread with "Could not read this alert" (no incident).
-- **Incident key**: `incident-<slug(project)>-<slug(alert_name)>`. The intake calls Temporal **signal-with-start** on workflow id
-  `incident-<slug>`: if no incident for that rule is running it starts one, otherwise it signals `alert_repeated`
-  to the running one. Ten alerts in a minute → one workflow, alert count 10. This is stop 3's grouping.
-- **Cooldown after close** (decided after review): Netra's 5-minute window can keep alerting after a 3-minute
-  verification closes the incident, and may post a "resolved" message. For `COOLDOWN` (15 min) after an incident
-  closes as recovered, alerts for the same rule are only noted in the closed incident's thread and timeline, with no
-  new incident. Netra "resolved" messages are noted the same way and never start an incident. After the cooldown, a
-  new alert starts a new incident. An incident closed as *not* recovered or *handed to a person* has no cooldown.
-- Workflow id reuse: once an incident is closed and the cooldown has passed, a new alert for the same rule starts a new incident. Make the
-  workflow id unique per incident by suffixing a date-time when starting, and let the listener find the running one
-  with a lookup (a small `data/incidents/open.json` index, or a Temporal visibility query). Builder's choice; the
-  check in section 9 decides it works.
-- Button clicks (`approve` / `reject`) → signal `decision(approved: bool, user_id, clicked_at)` to the workflow id
-  carried in the button's value. Only Slack users in `ONCALL_APPROVERS` count; others get an ephemeral "not an
-  approver". The workflow ignores any decision after the first.
+- Watches `#launchkit-oncall` for messages whose `bot_id` is `NETRA_SLACK_BOT_ID` (found in spike 1).
+- Parses `attachments[0].blocks` into
+  `AlertReceived(alert_name, transition, level, project, current_value, triggered_at, traces_url, slack_channel, slack_ts, raw)`:
+  - `transition`/`alert_name` from the header (`"<emoji> <Transition>: <name>"`);
+  - `level`: `critical` for "Critical" and "Escalated to critical", `warning` for "Warning" and "Back to warning",
+    `resolved` for "Resolved";
+  - fields by their labels; `traces_url` from the View Traces button (its `startTime`/`endTime` give the agent its
+    first search window).
+  Unparseable Netra messages are logged and answered in-thread with "Could not read this alert"; no incident.
+- **Dedupe**: key `<project>|<alert_name>|<transition>|<triggered_at>`, kept in `data/incidents/seen.jsonl`. A key
+  already seen (Slack's retries, a listener catch-up) is dropped.
+- **Grouping**: incident group `<slug(project)>-<slug(alert_name)>`.
+  - `critical` or `warning`, no open incident in the group → start a new `IncidentWorkflow` with id
+    `incident-<group>-<YYYYMMDDTHHMM>`, recorded as the group's open incident in `data/incidents/open.json`.
+  - Any level with an open incident → signal `netra_update(AlertReceived)` to it. Escalations and back-to-warning go
+    on the timeline; the thread for all posts stays the **first** alert's thread.
+  - `resolved` with no open incident → noted in that message's thread ("No open incident"), nothing started.
+  - Workflow start and signal use signal-with-start, so a race between two messages can't start two workflows.
+- **Button clicks** (`approve` / `reject`, value = workflow id) → signal `decision(approved, user_id, clicked_at)`.
+  Only users in `ONCALL_APPROVERS` count; others get an ephemeral "not an approver". The workflow takes the first
+  decision and ignores the rest.
 
 ### 6.4 IncidentWorkflow (Temporal)
 
 The workflow holds no I/O. Every model call, Netra read, Slack post, flag write and file write is an activity, so its
 result is saved in the workflow history and replay never re-runs it. Time comes from `workflow.now()`. That is stop
-2's "the model's decisions and the clock and metric reads are saved as steps".
+2's "the model's decisions, the clock and metric reads are saved as steps".
 
-Input, pinned at start (stop 5): the alert, `prompt_version`, `model`, `limits`, `allowed_actions` version.
-
-States and steps:
+Input, pinned at start (stop 5): the first `AlertReceived`, `prompt_version`, `model`, the limits, the
+`allowed_actions` version.
 
 1. **Open** — activity `open_incident`: create `data/incidents/<id>/timeline.md`, reply in the alert's thread
-   "Investigating <rule>, incident <id>". Saves the thread `ts`.
-2. **Investigate** — loop, at most `MAX_STEPS` (8). Each iteration is one activity `investigate_step(incident_id,
-   step_no)`: a **fresh** model session (no chat history) with the system prompt, the timeline file, and read-only
-   tools: `netra_query_traces`, `netra_get_trace_by_id`, `netra_get_session_details`, and `read_flags`. It returns a
-   structured decision:
+   "Investigating <alert>, incident <id>".
+2. **Investigate** — at most `MAX_STEPS` iterations of activity `investigate_step(incident_id, step_no)`: a **fresh**
+   model session (no chat history) given the system prompt, the timeline file, and the read-only MCP tools
+   `netra_query_traces`, `netra_get_trace_by_id`, `netra_get_trace_field_schema`, `netra_get_trace_filter_values`,
+   `netra_query_metrics`, `netra_get_alert`, plus `read_flags`. The prompt tells it the service and environment to
+   filter on, the alert's window, that attributes are under `metadata`, and that errors are exception events. It
+   returns a structured decision:
    `{"next": "investigate" | "propose" | "escalate", "finding": str, "evidence": [trace ids], "action": {...} | null}`.
-   The activity appends the step's finding and evidence to the timeline (keyed by step number, so a retried activity
-   does not append twice). The workflow posts a one-line progress note to the thread per step (activity).
-   Out of steps without a proposal → escalate.
+   The activity appends the finding and evidence to the timeline, keyed by step number, so a retried activity never
+   appends twice. A one-line progress note goes to the thread per step. Out of steps without a proposal → escalate.
 3. **Propose** — validate `action` against `ALLOWED_ACTIONS` **in code** (unknown action or argument → escalate,
    never execute). Post the proposal with Approve/Reject buttons.
-4. **Wait for approval** — `workflow.wait_condition(decision received, timeout=APPROVAL_TIMEOUT)`. The worker holds
-   nothing while it waits; Temporal keeps the timer. Re-alerts during the wait only bump the counter and add one
-   timeline line.
-   - Rejected → note in thread, escalate (page), close as "handed to a person".
-   - Timeout → page `ONCALL_PAGE_USER` with an @mention, keep waiting once more for `APPROVAL_TIMEOUT`, then close
-     as "expired, handed to a person". (stop 4's expiry and escalation)
-5. **Re-check on wake** — activity `recheck(action)`: read the current error rate and current flags. If the error rate
-   is already under the threshold, or the flag already has the target value, post that and skip to Verify without
-   acting. (stop 4: act on current facts)
+4. **Wait for approval** — `workflow.wait_condition(lambda: decision is not None, timeout=APPROVAL_TIMEOUT)`. The
+   worker holds nothing; Temporal keeps the timer. `netra_update` signals during the wait add timeline lines only.
+   - Rejected → note in thread, page, close as "handed to a person".
+   - Timeout → page `ONCALL_PAGE_USER` with an @mention, wait once more for `APPROVAL_TIMEOUT`, then close as
+     "expired, handed to a person". (stop 4)
+5. **Re-check on wake** — activity `recheck(action)`: the last 2 completed minutes' error rate and request count, and
+   the current flags. If the error rate is already under the threshold with enough traffic, or the flag already holds
+   the target, post that and go to Verify without acting. (stop 4: act on current facts)
 6. **Apply** — activity `apply_action(action, key="<incident id>:<action name>")`. Check-first: if the key is in the
-   change log or the flag already holds the target value, return "already applied". Otherwise write the flag. Kill
-   switch: if `oncall_enabled` is false, refuse and escalate. Retry policy: 3 attempts, then escalate. At most
-   `MAX_ACTIONS` (1) applied per incident, counted in workflow state.
-7. **Verify** — every 30 s for `VERIFY_WINDOW`, activity `read_error_rate(window=last 1 minute)`. The check in
-   `checks.py` says recovered only when **every** reading in the window is under the threshold and there was traffic
-   (a reading with zero traces fails, so "no traffic" never passes as "fixed"). The model has no tool that touches
-   this. Not recovered → page a person with the timeline, close as "not recovered". No automatic rollback: going
-   back to the failing provider can't help; a person decides.
+   change log or the flag already holds the target, return "already applied". Kill switch: if `oncall_enabled` is
+   false, refuse and escalate. Retry policy: 3 attempts, then escalate. At most `MAX_ACTIONS` applied per incident,
+   counted in workflow state.
+7. **Verify** — wait for the fix to show up (`VERIFY_DELAY`, covering ingestion and SDK export), then once per minute
+   for `VERIFY_WINDOW`, activity `read_minutes(last completed minute)` returns that minute's error rate **and**
+   request count, from `Netra.dashboard.query_data` filtered on service `launchkit-oncall-demo` and environment
+   `production` (fallback: `netra_query_metrics` through the MCP if the `PUBLIC_ENDPOINTS` flag is off). The check in
+   `checks.py` says **recovered** only when every minute in the window has error rate under `RECOVERY_THRESHOLD` and
+   at least `MIN_REQUESTS` requests. A `None` response or a quiet minute is a failed minute. The model has no tool
+   that touches this. Not recovered → page a person with the timeline, close as "not recovered". No automatic
+   rollback: going back to the failing provider can't help; a person decides.
+   Netra's own `🟢 Resolved` message may arrive before or after; it goes on the timeline and is never the
+   verification.
 8. **Postmortem** — activity `write_postmortem`: a fresh model session reads the timeline and writes
-   `data/incidents/<id>/postmortem.md` (what fired, cause with trace evidence, action, who approved, verification
-   readings, suggested code change if any). Post a summary and the file to the thread. Close.
+   `data/incidents/<id>/postmortem.md` (what fired, cause with trace evidence, action, who approved, the verification
+   minutes, a suggested code change if any). Post a summary and the file to the thread. Close and clear the group's
+   entry in `open.json`.
 
 Limits, all in code (stop 6), in `launchkit/oncall/limits.py`:
 
-| Limit | Demo value | Test value |
-|---|---|---|
-| `MAX_STEPS` investigation steps | 8 | 8 |
-| `MAX_ACTIONS` per incident | 1 | 1 |
-| `MAX_COST_USD` per incident (sum of model usage from LiteLLM responses) | 0.50 | — |
-| `APPROVAL_TIMEOUT` | 10 min | 10 min (skipped) |
-| `VERIFY_WINDOW` | 3 min | 3 min (skipped) |
-| `COOLDOWN` after a recovered close | 15 min | 15 min (skipped) |
-| activity timeouts | model 60 s, Netra 30 s, Slack 10 s | same |
+| Limit | Demo value |
+|---|---|
+| `MAX_STEPS` investigation steps | 8 |
+| `MAX_ACTIONS` per incident | 1 |
+| `MAX_COST_USD` per incident (model usage summed from LiteLLM responses) | 0.50 |
+| `APPROVAL_TIMEOUT` | 10 min |
+| `VERIFY_DELAY` before the first reading | 1 min |
+| `VERIFY_WINDOW` | 3 completed minutes |
+| `RECOVERY_THRESHOLD` | 5 % |
+| `MIN_REQUESTS` per minute | 10 |
+| activity timeouts | model 60 s, Netra 30 s, Slack 10 s |
 
-Exceeding a cap escalates; it never fails silently.
+Exceeding a cap escalates; it never fails silently. The tests use the same values; time skipping makes them instant.
 
-`ALLOWED_ACTIONS` for the demo: `switch_image_provider(to: "litellm" | "placeholder")`. One entry is enough.
+`ALLOWED_ACTIONS`: `switch_image_provider(to: "litellm" | "placeholder")`.
 
 ### 6.5 Timeline file (stop 7)
 
-`data/incidents/<id>/timeline.md`, append-only, one line per event:
-`10:41:12  alert   Netra "Image errors > 20%" value 33% (count 1)`,
-`10:41:40  step 1  12 of 36 traces since 10:36 failed; all on span generate_image, provider gpu; evidence t_ab12, t_cd34`,
-`10:43:05  propose switch_image_provider(to=litellm)`, `10:51:30  approved by @maya`, `10:51:31  applied (key …)`,
-`10:54:31  verify  6/6 readings under 20% (max 2.1%)`.
+`data/incidents/<id>/timeline.md`, append-only, one line per event, for example:
+
+```
+10:41:12  alert    🔴 Critical: LaunchKit image errors, 33% (threshold 20%)
+10:41:40  step 1   14 of 41 traces 10:38-10:41 failed; all root turn spans, exception ImageProviderError "provider gpu: upstream 503" in generate_image, image.provider=gpu; t_ab12, t_cd34
+10:42:05  step 2   0 failures where image.provider=litellm in the last 24 h (no litellm traffic); flags: image_provider=gpu
+10:42:30  propose  switch_image_provider(to=litellm)
+10:51:30  decision approved by @maya
+10:51:31  applied  image_provider gpu -> litellm (key incident-…:switch_image_provider)
+10:53:00  verify   10:52 0.0% of 31; 10:53 0.0% of 28; 10:54 0.0% of 33 -> recovered
+10:55:40  alert    🟢 Resolved: LaunchKit image errors
+```
+
 Each investigation step reads this file, not a chat history. It is the agent's memory and the postmortem's source.
 Lines are keyed (step number or activity key) so a retry never writes a line twice.
 
 ### 6.6 Slack out
 
-All posts are threaded under the Netra alert message. A post that must not repeat (proposal, "applied", page,
-postmortem) is an activity that first checks the thread for a message carrying its key in `metadata`
-(`chat.postMessage` `metadata.event_payload.key`) and skips if present. This is "save the message before sending it"
-done check-first (stop 3).
+All posts go in the first alert's thread. A post that must not repeat (proposal, "applied", page, postmortem) is an
+activity that first reads the thread (`conversations.replies`, `include_all_metadata=true`) for a message whose
+`metadata.event_payload.key` equals its key, and skips if found; otherwise it posts with that metadata. That is "save
+the message before sending it", done check-first (stop 3).
 
 ### 6.7 Versioning (stop 5)
 
 - Workflow input pins `prompt_version` and `model`; activities use the pinned values, not current settings.
-- Workflow code changes during a running incident use `workflow.patched("<change-id>")`, so running incidents
-  replay on the old path. The demo's "deploy mid-incident" (good to cover): restart the worker with a patched change
-  while an incident waits for approval, and show it carry on.
+- Workflow code changes during a running incident go behind `workflow.patched("<change-id>")`, so running incidents
+  replay on the old path. Demo (good to cover): restart the worker with a patched change while an incident waits for
+  approval, and show it carry on.
 - The agent's own fix is a flag change, not a deploy, so the worker never restarts because of its own fix.
 
 ## 7. Configuration
@@ -324,112 +432,137 @@ done check-first (stop 3).
 `.env` additions:
 
 ```
+LAUNCHKIT_SERVICE=launchkit-oncall-demo   # for the traffic process; the worker sets launchkit-oncall-agent
 TEMPORAL_ADDRESS=localhost:7233
 TEMPORAL_TASK_QUEUE=oncall
 SLACK_APP_TOKEN=xapp-...
 SLACK_BOT_TOKEN=xoxb-...
 ONCALL_CHANNEL=C0123456789
-NETRA_SLACK_BOT_ID=B0123456789        # from spike 1
+NETRA_SLACK_BOT_ID=B0123456789            # from spike 1
 ONCALL_APPROVERS=U111,U222
 ONCALL_PAGE_USER=U111
-ONCALL_MODEL=gpt-4.1                  # via the LiteLLM proxy
+ONCALL_MODEL=gpt-4.1                      # through the LiteLLM proxy
 NETRA_MCP_URL=https://api.getnetra.ai/mcp
 ```
 
-Netra project: use a project only the demo sends to, or, if it is shared with participants, give the demo traffic its
-own app name / Service (`launchkit-oncall-demo`) and filter on it in the alert rule **and** in every `query_data` and
-MCP query the worker makes. Otherwise anyone else's traffic moves the error rate and the verification readings.
+Netra, in the project the demo sends to:
+- Org feature flags on: `TRACES`, `CUSTOM_DASHBOARD` (for `netra_query_metrics`), `PUBLIC_ENDPOINTS` (for
+  `Netra.dashboard.query_data`). Spike 3 confirms.
+- Alert rule "LaunchKit image errors": Scope **Trace**, Metric **Error Rate**, aggregation Percentage, filters
+  Service = `launchkit-oncall-demo` and Environment = `production`; CRITICAL rule: above 20 % for 2 minutes; WARNING
+  rule: above 10 % for 2 minutes (optional; it shows escalation in the thread); evaluation interval 60 s (or the
+  shortest the UI allows; spike 1); contact point: Slack → `#launchkit-oncall`, through the Netra Slack app or an
+  incoming webhook that is **not** our on-call app's.
+- If the project is shared with participants, the Service filter keeps their traffic out of the rule and the readings.
 
-Netra alert rule (UI): name "LaunchKit image errors", scope Trace, Error Rate > 20 %, time window 5 minutes (or the
-nearest Netra offers), filter Environment = production and Service = `launchkit-oncall-demo`, contact point Slack →
-`#launchkit-oncall`.
+Expected timing: the alert posts about 1–2 minutes after the fault starts (2-minute window, 60 s interval, Slack
+delivery). Spike 5 measures it.
 
-## 8. Demo runbook (target ~15 minutes on stage)
+## 8. Demo runbook (target about 15 minutes on stage)
 
 1. Terminals: `temporal server start-dev --db-filename data/temporal.db`, `uv run launchkit oncall listen`,
-   `uv run launchkit oncall worker`, `uv run python scripts/oncall_traffic.py --minutes 30`. Browser: Netra, Temporal UI,
-   Slack.
+   `uv run launchkit oncall worker`, `uv run python scripts/oncall_traffic.py --minutes 30`. Browser tabs: Netra,
+   Temporal UI, Slack.
 2. Healthy traffic for a few minutes: error rate near 0.
-3. `uv run launchkit fault image --rate 0.33`. Netra alert fires within the window; Slack shows it; the agent replies
-   in the thread; Temporal UI shows the workflow and each activity as it completes.
-4. Proposal appears. **Kill the worker** (Ctrl-C) during an investigation step, or click Approve while it is down,
-   restart it, show the history resumes and the thread shows one "applied". The listener stays up throughout.
-5. Approve. Watch verification readings. Postmortem posts.
-6. Optional: during step 4, fire extra alerts (or show Netra re-posting) to show one incident; restart the worker with
-   a patched change to show versioning.
+3. `uv run launchkit fault image --rate 0.33`. In 1–2 minutes Netra posts `🔴 Critical`; the agent replies in the
+   thread; the Temporal UI shows the workflow and each activity as it completes.
+4. **Kill the worker** (Ctrl-C) during an investigation step. Restart it; the history resumes from the last finished
+   step.
+5. The proposal appears. Kill the worker again, click Approve while it is down, restart it: the decision was held by
+   Temporal, and the thread shows one "applied".
+6. Watch the verification minutes. Netra's `🟢 Resolved` arrives. The postmortem posts.
+7. Optional: restart the worker with a patched change while an incident waits, to show versioning.
 
-Fallback if Netra's alert is slow on the day: `uv run launchkit oncall --inject-alert` posts a copy of a captured
-Netra message into the channel (marked as an injected test), so the rest of the flow runs unchanged.
+Fallback if Netra's alert is late on the day: `uv run launchkit oncall inject` posts a saved copy of a real Netra
+message (from spike 1) into the channel through a separate incoming webhook, labelled as injected, so the rest runs
+unchanged. Slack's retries already showed duplicates are real; `inject --times 10` shows ten copies becoming one
+incident.
 
 ## 9. Checks
 
 `checks/test_oncall.py`, marker `oncall`, run with `uv run launchkit check oncall`. Uses
-`temporalio.testing.WorkflowEnvironment.start_time_skipping()`, a fake Slack (records posts, lets the test click),
-a fake Netra (canned traces and an error-rate series the test controls), and a scripted model returning fixed
-decisions. No network at test time. `start_time_skipping()` downloads Temporal's test server once on first use;
-`uv run launchkit check oncall` triggers that download in setup (`check_setup`), so the check itself runs offline.
+`WorkflowEnvironment.start_time_skipping()`, a fake Slack (records posts, lets the test click), a fake Netra (canned
+traces built from spike 4's saved responses, and a per-minute error-rate and count series the test controls), and a
+scripted model returning fixed decisions. No network at test time; `uv run python -m launchkit.check_setup` fetches
+Temporal's test server once.
 
 1. One incident end to end: alert → investigate → propose → approve → apply once → verify recovered → postmortem.
-   Flag changed once, one "applied" post, incident closed recovered.
-2. Kill mid-fix: `apply_action` writes the flag then raises before returning (simulated worker death); on retry the
-   change log has exactly one entry and one "applied" post.
-3. Ten alerts → one workflow with alert count 10.
-4. No approval: page after `APPROVAL_TIMEOUT`, closed as expired after the second wait; no flag change.
-5. Recovered while waiting: re-check finds the rate under threshold; no flag change.
-6. Agent says fixed, check disagrees: error-rate series stays high after apply → not recovered, page, not closed as
-   recovered.
-7. Disallowed action: the scripted model proposes `restart_server` → escalated, nothing executed.
-8. Zero traffic during verification → not recovered.
-9. Alert for the same rule within `COOLDOWN` after a recovered close → noted, no new incident; after `COOLDOWN` → new
-   incident.
+2. Kill mid-fix: `apply_action` writes the flag then raises before returning; on retry the change log has one entry
+   and the thread one "applied".
+3. Ten copies of the same Netra message → one workflow, one timeline line.
+4. Critical, then escalated/back-to-warning/resolved messages → all on one incident's timeline, no second workflow.
+5. No approval: page after `APPROVAL_TIMEOUT`, closed as expired after the second wait; no flag change.
+6. Recovered while waiting: re-check finds the rate under threshold with traffic; no flag change.
+7. Agent says fixed, check disagrees: the series stays high after apply → not recovered, page.
+8. Quiet minutes (count under `MIN_REQUESTS`, rate 0) during verification → not recovered.
+9. Disallowed action: the scripted model proposes `restart_server` → escalated, nothing executed.
+10. Parser: the saved real Netra messages (spike 1) parse to the right level, transition, name and window; an
+    online-eval message and a non-Netra message start nothing.
 
-Plus one integration test for the LaunchKit side, no Temporal, through `run_main` with `FakeImages`: fault on →
-generations on `gpu` fail and the `turn` span is an error; flag to `litellm` → they succeed.
+Plus one LaunchKit-side test, no Temporal, through `run_main` with `fake:good` and `FakeImages`, spans captured with
+`InMemorySpanExporter` as `checks/test_obs.py` does: fault on → the `turn` root span has an `exception` event and the
+`generate_image` span carries `image.provider=gpu`; flag to `litellm` → no exception events.
 
-## 10. Where each plan stop shows up
+## 10. Build order
+
+1. Spikes (section 12), saving every real payload as a fixture.
+2. LaunchKit side: `runtime_flags.py`, the fault, the `generate_image` span, `LAUNCHKIT_SERVICE`, poster traffic, the
+   LaunchKit-side test. Confirm in Netra that the error rate moves and the alert posts.
+3. Listener and parser against the saved messages (test 10).
+4. Workflow with fake activities and the checks (tests 1–9).
+5. Real activities: MCP investigation, Slack posts, error-rate reads, postmortem.
+6. Full dry run of the runbook, then the timing pass.
+
+## 11. Where each plan stop shows up
 
 | Stop | Shown by |
 |---|---|
 | 1 Why long-running | The incident: model picks steps, steps depend on each other, outlasts a process, waits for approval and recovery |
 | 2 Durable execution | Temporal history; model decisions, clock and metric reads as activities; kill and resume |
-| 3 Safe actions | Change-log key + check-first in `apply_action`; check-first Slack posts; signal-with-start grouping |
+| 3 Safe actions | Change-log key and check-first in `apply_action`; check-first Slack posts; dedupe and grouping of Netra messages |
 | 4 Waiting | `wait_condition` with timeout, page on expiry, re-check on wake, verification window |
-| 5 Versioning | Pinned prompt/model in input; `workflow.patched`; fix is a flag, not a deploy |
-| 6 Guardrails | `ALLOWED_ACTIONS`, caps, retries/timeouts per activity, `oncall_enabled` kill switch, Slack thread as live timeline |
-| 7 Context | `timeline.md`, fresh model session per step |
-| 8 Verification | `checks.py` recovery check the model can't reach; postmortem from the timeline |
+| 5 Versioning | Pinned prompt and model; `workflow.patched`; the fix is a flag, not a deploy |
+| 6 Guardrails | `ALLOWED_ACTIONS`, caps, retries and timeouts per activity, `oncall_enabled` kill switch, the Slack thread as the live timeline |
+| 7 Context | `timeline.md`, a fresh model session per step |
+| 8 Verification | `checks.py` recovery check the model can't reach, quiet minutes failing; postmortem from the timeline |
 | 9 Build or adopt | Temporal here vs the hand-built `launchkit/jobs/` from earlier sessions; what Temporal didn't give us: keys, checks, proof |
 | 10 Hands-on | Section 8 runbook and section 9 checks |
 
-## 11. Unknowns to settle first (spikes, before building the workflow)
+## 12. Still to confirm by running it (spikes, first)
 
-1. **Netra's Slack alert message**: the eval-alert screenshot (section 3) gives the layout, but the parser needs raw
-   JSON. Create the error-rate rule, force it with a short fault, and save every message it posts (breach, level
-   change, recovered) from `conversations.history` as `fixtures/oncall/netra_alert_*.json`. Write the parser against
-   those. Note the Netra app's `bot_id` for `NETRA_SLACK_BOT_ID`.
-2. **Does Netra count our failure?** With the fault on, confirm the traces show as errors and the Error Rate metric
-   moves. If Agno swallows the tool error, set the span/turn error ourselves (6.1).
-3. **Error-rate query from code**: call `Netra.dashboard.query_data` for ERROR_RATE by minute and save a response
-   fixture. Note ingestion lag; if lag is over a minute, widen `VERIFY_WINDOW` or read our own counts as a second
-   source (decide then).
-4. **Netra MCP from an Agno agent**: list tools, call `netra_query_traces` with `has_error` and a time range, save
-   the schema. Confirm the agent can find the failing span and its error message.
-5. **Alert timing**: how long from fault-on to Slack post. This sets the demo's pacing.
+The source answers how each piece works; these confirm our project's settings and save real payloads as fixtures.
 
-## 12. Calls made in writing this (check these)
+1. **Alert rule and Slack message.** Create the rule (section 7). Note the shortest evaluation interval and window the
+   UI accepts. Run the fault and save every message it posts (Critical, Escalated, Back to warning, Resolved) from
+   `conversations.history` as `fixtures/oncall/netra_alert_*.json`. Note the Netra app's `bot_id`.
+2. **The failure counts.** With the fault on, confirm in Netra that the failing traces show `has_error` and the
+   `generate_image` span has `image.provider` under metadata.
+3. **Feature flags and error-rate reads.** Call `Netra.dashboard.query_data` (Error Rate, Percentage, minute,
+   service and environment filters) and a request count the same way; save both responses. If it returns `None`,
+   check `PUBLIC_ENDPOINTS` and fall back to `netra_query_metrics`. Confirm `netra_query_metrics` appears in the MCP
+   tool list (`CUSTOM_DASHBOARD`).
+4. **MCP from an Agno agent.** Connect Agno's MCP tools to `NETRA_MCP_URL` with the `x-api-key` header and the
+   allowlist in 6.4. Run `netra_query_traces` with `has_error` and the service filter, then `netra_get_trace_by_id`;
+   save both responses. Confirm the agent can name the exception and the provider.
+5. **Timing.** Fault on → Slack post, and fix → Netra `Resolved`. These set the demo's pacing and `VERIFY_DELAY`.
+
+## 13. Calls made in writing this (check these)
 
 - Listener and worker are separate processes; the demo kills the worker only.
 - Approval timeout 10 min, then a page and one more 10 min, then close as expired.
-- Verification: every 30 s reading under threshold for 3 min, and zero traffic counts as failing.
+- Verification: 1 min delay, then 3 completed minutes each under 5 % with at least 10 requests.
 - No automatic rollback when verification fails: page a person.
-- 15-minute cooldown after a recovered close.
+- Netra messages are grouped by project and alert name, deduped by transition and time; no cooldown (Netra sends no
+  repeats while breaching).
 - One allowed action (`switch_image_provider`), at most one action per incident.
-- Poster traffic uses a scripted model; only the on-call agent's model is real. Images are fakes named after providers.
-- Dedicated Netra project or Service filter for the demo.
+- Poster traffic uses `fake:good` so the harness draws the picture and errors reach the root span; only the on-call
+  agent's model is real. Images are fakes named after providers.
+- A dedicated Service, `launchkit-oncall-demo`, filters the alert and the readings; the worker traces as
+  `launchkit-oncall-agent`.
 - Agent model `gpt-4.1` through the LiteLLM proxy.
 
-## 13. Left to the builder
+## 14. Left to the builder
 
-File layout inside `launchkit/oncall/`, the system prompt wording, the Slack message copy and Block Kit layout, how
-the listener finds the running incident (index file or Temporal visibility), activity retry details beyond those
-listed, the fake for poster traffic, and whether `launchkit fault` is a CLI subcommand or a script.
+File layout inside `launchkit/oncall/`, the system prompt wording, the Slack message copy and Block Kit layout, the
+exact shape of `open.json` and `seen.jsonl`, activity retry details beyond those listed, and whether `launchkit fault`
+is a CLI subcommand or a script.
