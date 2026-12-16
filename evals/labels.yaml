@@ -1,12 +1,20 @@
-# Step 4: your own answers to the judge's questions, for the posters you read by hand.
-# The judge is checked against these. A judge you have not checked gives numbers you cannot trust.
-#
-# run      the run you labelled
-# labels   one entry per try you read: "<case id>#<attempt>", then your yes or no for each question id
-#
-# Example:
-#   run: no-skill
-#   labels:
-#     "harbor-hindi#1": {same_meaning: "no", no_transliteration: "no"}
+# Step 4: our own answers to the judge's questions, for the Hindi posters in the recorded run evals/runs/no-skill.jsonl
+# (recorded 4 Dec). One reader made these. Have a second Hindi reader check them before you trust the agreement.
+# h1-hindi #1 is not here: its English poster failed in turn 1. h1-hindi #2 is not here: it answered with a question,
+# not a poster.
 run: no-skill
-labels: {}
+labels:
+  # A close translation.
+  "h1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # "hues" and "as you sip" are dropped.
+  "e1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "yes", words_look_right: "yes"}
+  # A close translation.
+  "e1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # "Bold enough to wake you, smooth enough to savor" became just "strong and soft".
+  "e1-hindi#3": {same_meaning: "no", nothing_added_or_dropped: "yes", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#1": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#2": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}
+  # A close translation.
+  "a1-hindi#3": {same_meaning: "yes", nothing_added_or_dropped: "no", words_look_right: "yes"}

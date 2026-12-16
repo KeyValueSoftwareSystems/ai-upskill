@@ -133,3 +133,39 @@ def compare(a: dict[str, dict], b: dict[str, dict]) -> list[dict]:
                 note = "within noise" if abs(change) <= noise else "changed"
             rows.append({"check": name, "slice": key, "a": pct(pa, na), "b": pct(pb, nb), "change": f"{100 * change:+.0f} pts" if na and nb else "", "note": note})
     return rows
+
+
+def gate(a: dict[str, dict], b: dict[str, dict], limits: dict) -> list[str]:
+    """Step 8: every limit in evals/gate.yaml that run B breaks. Empty list: B may ship.
+    Each limit is checked for the whole run and for each language on its own: a change can help one language and
+    hurt another, and the total hides it. A limit is one of:
+        not_below_worst_try   B's pass rate may not fall below A's worst try. A's tries differ with no change at all,
+                        so a drop that stays above its worst try may be noise; one below it is real. With one try per
+                        case A has no spread, and any drop breaks it.
+        no_drop         B's pass rate may not fall below A's at all
+        a number        B's pass rate must reach it, e.g. 0.9"""
+    broken = []
+    for check, limit in limits.items():
+        slices_b = b.get(check, {}).get("slices", {})
+        if not slices_b.get("all", (0, 0))[1]:
+            if a.get(check, {}).get("slices", {}).get("all", (0, 0))[1]:
+                broken.append(f"{check}: no results in the new run")
+            continue  # no results in either run, e.g. in_language on Spanish only: nothing to hold
+        for key in ["all"] + sorted(k for k in slices_b if k.startswith("language: ")):
+            pb, nb = slices_b.get(key, (0, 0))
+            if not nb:
+                continue
+            rate_b, where = pb / nb, "" if key == "all" else f" ({key.removeprefix('language: ')})"
+            if limit in ("no_drop", "not_below_worst_try"):
+                pa, na = a.get(check, {}).get("slices", {}).get(key, (0, 0))
+                if not na:
+                    continue
+                spreads = a.get(check, {}).get("spreads") or {"all": a.get(check, {}).get("spread")}
+                spread = spreads.get(key) if limit == "not_below_worst_try" else None
+                floor = min(spread[0], pa / na) if spread else pa / na
+                if rate_b < floor - 1e-9:
+                    worst = f", below the baseline's worst try ({floor:.0%})" if spread else ""
+                    broken.append(f"{check}{where}: fell from {pct(pa, na)} to {pct(pb, nb)}{worst}")
+            elif rate_b < float(limit):
+                broken.append(f"{check}{where}: {pct(pb, nb)}, below the limit of {float(limit):.0%}")
+    return broken

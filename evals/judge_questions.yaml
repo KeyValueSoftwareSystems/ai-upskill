@@ -1,17 +1,9 @@
 # Step 3: the questions a judge model answers for every translated poster, for what code cannot decide.
-#
-# Three questions are given, so you can see the shape. Add one more in tab 3 of the dashboard: same_meaning.
-# Each question:
-#   - is answered by yes or no, never by a score from 1 to 10
-#   - asks about one thing only
-#   - says which answer is a pass (pass_when)
-# The judge sees the English poster, the translated answer and the target language.
-#
-# Example of the shape (not a good question yet):
-#   - id: reads_well
-#     question: "Is the translation good?"
-#     pass_when: "yes"
+# Each is answered yes or no, asks about one thing, and says which answer is a pass.
 questions:
+  - id: same_meaning
+    question: "Does each translated line say the same thing as its English line?"
+    pass_when: "yes"
   - id: nothing_added_or_dropped
     question: "Is any fact, promise or number added or dropped, compared with the English poster?"
     pass_when: "no"

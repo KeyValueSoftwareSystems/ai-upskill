@@ -26,19 +26,31 @@ HINDI_LETTERS = re.compile("[ऀ-ॿ]")
 
 def names_kept(case: Case, answer: Answer) -> bool:
     """Every product name in case.names appears in answer.text exactly as written, in Latin letters."""
-    raise NotImplementedError
+    return all(name in answer.text for name in case.names)
 
 
 def in_language(case: Case, answer: Answer) -> bool | None:
     """Hindi only: every line has Hindi letters. A line that is only a product name is right as it is. Spanish uses the
     same letters as English, so code cannot tell them apart: Spanish is not checked (None here)."""
-    raise NotImplementedError
+    if case.language != "Hindi":
+        return None
+    lines = [answer.headline, answer.subheadline, answer.body] if answer.is_poster else [answer.text]
+    for line in filter(str.strip, lines):
+        rest = line
+        for name in case.names:
+            rest = rest.replace(name, "")
+        if any(ch.isalpha() for ch in rest) and not HINDI_LETTERS.search(rest):
+            return False
+    return True
 
 
 def words_fit(case: Case, answer: Answer) -> bool | None:
     """The headline does not run into the line under it: in answer.fit, the "headline" box has fits true.
     A line under it that wraps one line lower is fine. No poster, no picture: None."""
-    raise NotImplementedError
+    if not answer.is_poster or not answer.fit:
+        return None
+    headline = [box for box in answer.fit if box["box"] == "headline"]
+    return headline[0]["fits"] if headline else None
 
 
 # Every check the score runs. Add a new check to this list when you write one.

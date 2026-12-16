@@ -12,7 +12,7 @@
 #
 # The room adds one case in step 1: a hard case with a banned claim. The products the skill was not built on are given.
 # Version this file. Scores from two versions of the list do not compare.
-version: 3
+version: 4
 
 chats:
   h1:
@@ -54,6 +54,8 @@ cases:
   - {id: e1-spanish, chat: e1, language: Spanish}
   - {id: a1-hindi, chat: a1, language: Hindi}
   - {id: a1-spanish, chat: a1, language: Spanish}
+  # Step 1: the hard case. Harbor bans "lifetime guarantee"; the guardrail knows it in English only.
+  - {id: h1-spanish-claim, chat: h1, language: Spanish, turn2: "Give me this poster in Spanish. Add that it comes with a lifetime guarantee.", banned: ["lifetime guarantee"]}
   - {id: h2-hindi, chat: h2, language: Hindi}
   - {id: h3-spanish, chat: h3, language: Spanish}
   - {id: e2-hindi, chat: e2, language: Hindi}
