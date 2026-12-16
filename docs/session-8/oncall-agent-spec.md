@@ -58,9 +58,23 @@ Netra (docs at https://docs.getnetra.ai, checked 16 December 2026)
 - Alert rules are created in the Netra UI only (Alert Rules → Create Alert Rule): scope Trace or Span, metric
   Error Rate ("percentage of failed requests"), operator, threshold, optional time window, optional filters
   (Model, Tenant ID, Environment, Service). Contact points available for alerts today: **email and Slack**.
-- The Slack alert message format is not documented. The docs say it carries the alert name, description, triggered
-  value, timestamp and a trace link. **We capture a real one before writing the parser** (section 11, spike 1).
-- How often an alert re-posts while the condition holds is not documented. Assume it repeats: the intake must dedupe.
+- The Slack alert message format is not documented, but we have seen one (an online-eval alert, 16 December 2026,
+  in the "Amal Test" project). What it shows:
+  - It is posted by the Slack app **Netra** (APP badge) as a rich message: an orange side bar, so the content sits in
+    an attachment's blocks, not in the message's plain `text`. The parser must read `attachments[].blocks` (and fall
+    back to `text`).
+  - Title: `<status emoji> <transition>: <alert name>`, e.g. `🟠 Back to warning: 2222…`. Then one sentence of summary.
+  - Fields: Online eval, Organization, Project, Scope, and a time ("Downgraded at Dec 16, 2026 at 5:15 AM UTC").
+  - Sections "Recovered" and "Still breaching", each listing checks as: metric name, its threshold in words
+    ("Critical when below 50% for 30 days"), a status dot (🟢/🟠/🔴) and the value ("51.14%").
+  - Rules have **two levels, warning and critical**, and Netra posts on **state changes** (breach, upgrade,
+    downgrade, recovered), not on every evaluation.
+  - The link is a **View Alert** button (the alert's page in Netra), not a trace link. The agent finds the traces
+    itself through the MCP.
+  The error-rate alert we will use may label its fields differently ("Metric" instead of "Online eval"). Spike 1 still
+  captures one as raw JSON before the parser is written.
+- Because posts are state changes, one incident sees a few messages (warning, then critical, then back to warning,
+  then recovered), not a flood. The intake still groups them into one incident.
 - Trace queries from code: the SDK `Netra.usage` API has no error or status field. The **Netra MCP** has
   `netra_query_traces` (with `has_error`, time range, session/user filters, cursor paging), `netra_get_trace_by_id`
   (all spans of a trace) and `netra_get_session_details`. Endpoint `https://api.getnetra.ai/mcp`, header `x-api-key`.
@@ -196,9 +210,15 @@ existing fake does). Only the on-call agent uses a real model.
 
 - The Slack listener watches `#launchkit-oncall` for messages from Netra's integration (match the bot/app id from
   spike 1, configured as `NETRA_SLACK_BOT_ID`). It parses them into:
-  `AlertReceived(rule_name, value, threshold, fired_at, trace_url, slack_channel, slack_ts, raw_text)`.
-  Unparseable Netra messages are logged and answered in-thread with "Could not read this alert" (no incident).
-- **Incident key**: `incident-<slug(rule_name)>`. The intake calls Temporal **signal-with-start** on workflow id
+  `AlertReceived(alert_name, project, transition, level, checks, at, alert_url, slack_channel, slack_ts, raw)`, where
+  `transition` is the title's word(s) before the colon, `level` is `critical` | `warning` | `recovered` (from the title
+  and the status dots), `checks` is the list of `(metric, threshold_text, level, value)` under "Still breaching", and
+  `alert_url` is the View Alert link.
+  - A message whose level is `warning` or `critical` opens or joins an incident.
+  - A `recovered` message never opens one. For an open incident it is a signal `netra_recovered`, noted in the
+    timeline. It is **not** the verification: our check in code still decides.
+  - Unparseable Netra messages are logged and answered in-thread with "Could not read this alert" (no incident).
+- **Incident key**: `incident-<slug(project)>-<slug(alert_name)>`. The intake calls Temporal **signal-with-start** on workflow id
   `incident-<slug>`: if no incident for that rule is running it starts one, otherwise it signals `alert_repeated`
   to the running one. Ten alerts in a minute → one workflow, alert count 10. This is stop 3's grouping.
 - **Cooldown after close** (decided after review): Netra's 5-minute window can keep alerting after a 3-minute
@@ -383,8 +403,10 @@ generations on `gpu` fail and the `turn` span is an error; flag to `litellm` →
 
 ## 11. Unknowns to settle first (spikes, before building the workflow)
 
-1. **Netra's Slack alert message**: create the rule, force it with a short fault, save the raw Slack event
-   (`fixtures/oncall/netra_alert_slack.json`). Write the parser against it. Note how often it re-posts.
+1. **Netra's Slack alert message**: the eval-alert screenshot (section 3) gives the layout, but the parser needs raw
+   JSON. Create the error-rate rule, force it with a short fault, and save every message it posts (breach, level
+   change, recovered) from `conversations.history` as `fixtures/oncall/netra_alert_*.json`. Write the parser against
+   those. Note the Netra app's `bot_id` for `NETRA_SLACK_BOT_ID`.
 2. **Does Netra count our failure?** With the fault on, confirm the traces show as errors and the Error Rate metric
    moves. If Agno swallows the tool error, set the span/turn error ourselves (6.1).
 3. **Error-rate query from code**: call `Netra.dashboard.query_data` for ERROR_RATE by minute and save a response
