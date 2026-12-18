@@ -6,7 +6,7 @@ makes the minutes instant. `recovered` is the verification: the model has no too
 
 from datetime import timedelta
 
-PROMPT_VERSION = "oncall-v1"
+PROMPT_VERSION = "oncall-v4"  # v2: numbers, never "all requests"/"outage" for a partial failure. v3: no example numbers (the model copied them); a code line that assumes data is a code bug. v4: trace queries return true counts, and a cut is never silent
 MAX_STEPS = 8
 MAX_ACTIONS = 1
 MAX_COST_USD = 0.50

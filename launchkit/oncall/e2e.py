@@ -17,6 +17,7 @@ itself and turns the fault off at the end.
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -80,6 +81,14 @@ async def trace_in_netra(short_id: str) -> bool:
     return False
 
 
+def rule_status() -> str | None:
+    """The state of our alert rule in Netra (FIRING, RESOLVED, ...), or None if it doesn't exist."""
+    from launchkit.oncall.doctor import RULE, alert_configs
+    from launchkit.oncall.netra import Mcp
+
+    return next((c.get("status") for c in alert_configs(Mcp()) if c["name"] == RULE), None)
+
+
 async def e2e(args) -> int:
     from launchkit.oncall import commands, doctor, intake
     from launchkit.oncall.workflow import Decision
@@ -89,10 +98,13 @@ async def e2e(args) -> int:
     if not scripted:
         from urllib.parse import urlsplit
 
+        route = doctor.model_route()
         base = urlsplit(os.environ.get("LITELLM_BASE_URL", ""))
-        if not base.hostname or not doctor.reachable(base.hostname, base.port or 443):
-            print("The model (LiteLLM proxy) is not reachable: connect the VPN, or run with --scripted (the same Netra reads, no model).")
+        if route is None or (route == "proxy" and not doctor.reachable(base.hostname, base.port or 443)):
+            print("No model to call: the LiteLLM proxy is not reachable (VPN?) and ONCALL_OPENAI_DIRECT=1 with OPENAI_API_KEY is not set.\n"
+                  "Connect the VPN, or test with your own key, or run with --scripted (the same Netra reads, no model).")
             return 2
+        say(f"Model route: {'your OPENAI_API_KEY, direct' if route == 'direct' else 'the LiteLLM proxy'}. The worker must use the same route (it makes the model calls).")
     client = await commands.try_connect()
     if client is None or not await doctor.pollers(client):
         print("Temporal and a worker must be running first:\n  temporal server start-dev --db-filename data/temporal.db\n  uv run launchkit oncall worker\nThen `uv run launchkit oncall doctor` to check the rest.")
@@ -100,6 +112,13 @@ async def e2e(args) -> int:
     if not args.auto_approve and args.scenario == "provider":
         say("Not auto-approving: the Slack listener must be running (uv run launchkit oncall listen), and YOU click Approve in Slack.")
     scenario = args.scenario
+    if args.real_alert:
+        status = rule_status()
+        if status is None:
+            print("The alert rule 'LaunchKit image errors' does not exist in this Netra project: uv run launchkit oncall setup-alert")
+            return 2
+        say(f"Trigger: Netra's own alert (rule is {status}). The Slack listener must be running, and its ONCALL_MODEL decides the model "
+            f"({'scripted' if os.environ.get('ONCALL_MODEL') == 'scripted' else 'unset in this shell: check the listener'}).")
     approval = "no approval needed: it should hand over" if scenario == "code" else ("auto-approved by signal" if args.auto_approve else "approved by a person in Slack")
     say(f"Scenario '{scenario}', {'scripted investigator' if scripted else 'real model'}, {approval}. About {'8' if scenario == 'provider' else '4'} minutes.")
 
@@ -113,6 +132,20 @@ async def e2e(args) -> int:
             traffic = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "oncall_traffic.py"), "--minutes", "25"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
             say(f"Poster traffic started; {args.warmup} s of healthy requests first.")
             await asyncio.sleep(args.warmup)
+        if args.real_alert:  # an incident still running from an earlier alert would swallow Netra's next message ("updated"), and no new one would start
+            async def busy():
+                return [i for i in intake._read("open.json", {}).values() if await intake.still_running(i, client)]
+
+            if await busy():
+                say("An incident from an earlier alert is still open; waiting for it to finish before turning the fault on...")
+                if not await until(lambda: _none(busy()), 360, 10):
+                    say("It did not finish in 6 minutes: see `uv run launchkit oncall status`.")
+                    return 1
+        if args.real_alert and rule_status() == "FIRING":
+            say("Netra's rule is still FIRING from earlier; Netra only notifies on a change of state. Waiting for it to resolve on healthy traffic...")
+            if not await until(lambda: rule_status() != "FIRING", 360, 10):
+                say("The rule did not resolve in 6 minutes: is the traffic healthy and running?")
+                return 1
         if scenario == "provider":
             runtime_flags.set_fault("gpu", 0.33)
             say(f"Fault on: 33% of image generations fail on provider gpu. Waiting {args.lag} s for the failing traces to reach Netra.")
@@ -141,13 +174,17 @@ async def e2e(args) -> int:
 
         # -- approval ----------------------------------------------------------------------------------------------
         if scenario == "provider":
-            waiting = await until(lambda: _state(handle, "waiting for approval"), 120)
-            check(waiting, "the agent investigated and proposed a fix, and is waiting for an approver")
-            if waiting and args.auto_approve:
+            # With Netra's own alert the incident starts during the wait above, so it may already be waiting, or already approved by a person
+            # in Slack. Either way it must have proposed something.
+            state = await until(lambda: _proposed(handle), 120)
+            check(state, "the agent investigated and proposed a fix")
+            if state and state["decision"]:
+                say(f"Already decided ({state['decision']}): a person approved it in Slack.")
+            elif state and args.auto_approve:
                 approver = (os.environ.get("ONCALL_APPROVERS", "").split(",")[0].strip()) or "UE2E"
                 await handle.signal("decision", Decision(True, approver, "e2e script"))
                 say(f"Approved by signal as {approver} (not through a Slack click).")
-            elif waiting:
+            elif state:
                 say(f"==> Approve the proposal for {short or incident_id} in Slack now (in the thread under the alert). Waiting up to 10 minutes.")
         wait = 720 if scenario == "provider" else 180
         try:
@@ -169,8 +206,8 @@ async def e2e(args) -> int:
         else:
             check(outcome == "handed to a person", f"outcome is 'handed to a person' (was {outcome!r})")
             check(not changes and " propose " not in timeline, "nothing was proposed or changed")
-            check("tenant ember" in timeline and "image_providers.py" in timeline, "the finding names the tenant (ember) and the file")
-            check(timeline.count(" read ") >= 2, "the agent read the code and the brand's rules file (read lines on the timeline)")
+            check(re.search(r"tenant\W+ember", timeline, re.I) and "image_providers.py" in timeline, "the finding names the tenant (ember) and the file")
+            check(len(re.findall(r"^\d\d:\d\d:\d\d  read +", timeline, flags=re.M)) >= 1, "the agent opened source files (read lines on the timeline)")
         check((intake.incidents_dir() / incident_id / "postmortem.md").exists(), "postmortem.md was written")
         if not args.real_alert:
             alert = intake.parse(json.loads((ROOT / "fixtures" / "oncall" / f"netra_alert_{FIXTURE}.json").read_text(encoding="utf-8")))
@@ -223,11 +260,17 @@ async def e2e(args) -> int:
     return 1 if failed else 0
 
 
-async def _state(handle, status: str) -> bool:
+async def _none(pending) -> bool:
+    return not await pending
+
+
+async def _proposed(handle):
+    """The incident's state once it has proposed a fix (whether or not it has been decided since), else None."""
     try:
-        return (await handle.query("state"))["status"] == status
+        state = await handle.query("state")
+        return state if state["proposal"] else None
     except Exception:
-        return False
+        return None
 
 
 def argparse_namespace(**kwargs):

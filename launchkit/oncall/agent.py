@@ -6,7 +6,9 @@ decides what happens next (limits.py), and the model has no tool that applies a 
 """
 
 import json
+import os
 import re
+from collections import Counter
 from dataclasses import replace
 from typing import Literal
 
@@ -40,6 +42,16 @@ Facts about the data:
   {{"field": "service", "operator": "equals", "type": "string", "value": "..."}}. Custom attributes use field "metadata" with a "key".
 - netra_get_trace_by_id takes traceId. netra_get_trace_field_schema and netra_get_trace_filter_values say what can be filtered.
 
+netra_query_traces answers with a `summary` (failed and returned counts, by tenant) computed over every trace in the result: use those
+counts, do not count the listed traces yourself. If a result says [CUT] or more_pages_exist is true, you have not seen everything.
+
+Say what the data says, in numbers taken from your queries ("<failed> of <total> traces failed"), never "all requests fail", "total
+failure" or "outage" unless every request failed. A fault that hits a share of requests is a partial failure. Do not state a cause as
+certain beyond what the exception and the traces show; say "likely" for anything you infer. Never use a number you did not read.
+
+A code line that assumes something about data (a fixed index, a required key) and fails on valid data is a code bug, even when the data
+is unusual: the data may deserve a look, but the fix is in the code. Say so.
+
 Before you propose a provider fix, check the failures really follow the provider: group the failed traces by tenant_id and by
 exception type. If the exception is not an ImageProviderError, or every failure is one tenant while other tenants succeed
 on the same provider, switching provider will not help: escalate. Say in `finding` the exception, the file and line from
@@ -56,6 +68,29 @@ Decide with `next`:
   Put the cause, with the exception message and the provider, in `finding`; trace ids in `evidence`; the fix in `action`.
 - "escalate": you cannot find a cause, or no allowed action fits. Say why in `finding`.
 Propose as soon as the evidence is clear: at most {steps} steps are allowed. Keep `finding` to two sentences."""
+
+
+def direct() -> bool:
+    """Call OpenAI with OPENAI_API_KEY instead of going through the LiteLLM proxy. Off by default: the demo uses the proxy."""
+    return os.environ.get("ONCALL_OPENAI_DIRECT") == "1" and bool(os.environ.get("OPENAI_API_KEY"))
+
+
+def summarise_traces(text: str) -> str | None:
+    """A trace query's result as the model should read it: true counts over every trace returned (failed, by tenant) and a compact list.
+    Cutting the raw JSON at a character limit made the model count the first few rows and report them as the whole (a "2 of 6" for a
+    window with 50). None if the text isn't a trace list."""
+    try:
+        payload = json.loads(text)
+        rows = payload["data"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    failed = [r for r in rows if r.get("has_error")]
+    by = lambda items: dict(sorted(Counter((r.get("tenant_id") or "unknown") for r in items).items()))  # noqa: E731
+    summary = {"returned": len(rows), "failed": len(failed), "failed_by_tenant": by(failed), "returned_by_tenant": by(rows),
+               "more_pages_exist": bool((payload.get("pageInfo") or {}).get("hasNextPage")),
+               "note": "These counts cover every trace in this result. If more_pages_exist is true they cover only this page: raise limit or narrow the window."}
+    keep = ("id", "name", "start_time", "has_error", "tenant_id", "environment", "service")
+    return json.dumps({"summary": summary, "traces": [{k: r.get(k) for k in keep} for r in rows[:30]], "traces_shown": min(len(rows), 30)})
 
 
 def _where(stacktrace: str) -> str:
@@ -121,9 +156,14 @@ class Investigator:
                 return f"{tool} is not available. Use one of {sorted(NETRA_TOOLS)}"
             self.mcp = self.mcp or Mcp()
             try:
-                return self.mcp.call(tool, arguments)[:MAX_TOOL_TEXT]
+                text = self.mcp.call(tool, arguments)
             except Exception as error:
                 return f"error: {error}"
+            if tool == "netra_query_traces" and (counted := summarise_traces(text)):
+                return counted
+            if len(text) > MAX_TOOL_TEXT:  # never cut silently: a model that sees the first few rows reports them as the whole
+                return text[:MAX_TOOL_TEXT] + f"\n[CUT: {len(text) - MAX_TOOL_TEXT} more characters not shown. This is NOT the full result: narrow the query, or use netra_query_metrics for counts.]"
+            return text
 
         def read_flags() -> str:
             """The runtime flags LaunchKit reads on every image call: image_provider, oncall_enabled and the change log."""
@@ -143,7 +183,12 @@ class Investigator:
         from launchkit.adapters.models import resolve_model
         from launchkit.agents.main_agent import loose
 
-        model = resolve_model(replace(settings, model=inp.model), Trace())  # the pinned model, not today's setting
+        if direct():  # a personal OpenAI key, not KeyValue's proxy (ONCALL_OPENAI_DIRECT=1): for testing off the VPN
+            from agno.models.openai import OpenAIChat
+
+            model = OpenAIChat(id=inp.model, timeout=settings.timeout, max_retries=1)
+        else:
+            model = resolve_model(replace(settings, model=inp.model), Trace())  # the pinned model, not today's setting
         return Agent(model=model, system_message=system, output_schema=schema, tools=loose(tools) if tools else None)
 
     def step(self, inp: IncidentInput, timeline: str, n: int) -> dict:
@@ -212,7 +257,10 @@ class Investigator:
         reads = [] if reads is None else reads
         system = ("Write a postmortem from this incident timeline, in parts: impact (what fired, how bad), cause (with trace ids as evidence), "
                   "action (what was done and who approved it, or that nothing was and a person was paged), verification (the minutes), follow_up. "
-                  "Use only what the timeline and the code you read say. If the cause is a code bug in LaunchKit, read the file with read_source "
+                  "Use only what the timeline and the code you read say, with the numbers they give (never one you were not given): "
+                  "never write \"all requests\", \"total failure\" or \"outage\" unless the timeline says every request failed, and mark anything inferred as likely. "
+                  "Do not describe an alert's own numbers as a measurement of the fix. A code line that assumes something about data (a fixed index, a required key) "
+                  "and fails on valid data is a code bug even when the data is unusual. If the cause is a code bug in LaunchKit, read the file with read_source "
                   "and put a minimal fix in `patch` as a unified diff (```diff is added for you: give only the diff lines), and say in follow_up that "
                   "it is proposed, unverified and not applied. If the cause is not a code bug, or you have not read the code, leave patch empty.")
         run = self.agent(inp, system, Postmortem, [t for t in self.tools(reads) if t.__name__ in ("read_source", "search_code")]).run(timeline)

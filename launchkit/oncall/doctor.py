@@ -26,6 +26,13 @@ SLACK_SCOPES = ("chat:write", "users:read")  # plus groups:history for a private
 MCP_TOOLS = ("netra_query_traces", "netra_get_trace_by_id", "netra_query_metrics", "netra_get_alert", "netra_list_alerts", "netra_create_alert", "netra_list_contact_points")
 
 
+def model_route() -> str | None:
+    """How the real model would be reached: "direct" (your OpenAI key, ONCALL_OPENAI_DIRECT=1), "proxy" (KeyValue's LiteLLM), or None."""
+    if os.environ.get("ONCALL_OPENAI_DIRECT") == "1" and os.environ.get("OPENAI_API_KEY"):
+        return "direct"
+    return "proxy" if os.environ.get("LITELLM_API_KEY") and os.environ.get("LITELLM_BASE_URL") else None
+
+
 def reachable(host: str, port: int, seconds: float = 3) -> bool:
     try:
         socket.create_connection((host, port), seconds).close()
@@ -193,14 +200,24 @@ async def doctor() -> int:
                 c.skip(f"could not check ({error})")
 
     # -- the model and the state of the demo ----------------------------------------------------------------------
-    base = urlsplit(os.environ.get("LITELLM_BASE_URL", ""))
-    c.start("Model (LiteLLM proxy)")
-    if not base.hostname:
-        c.skip("LITELLM_BASE_URL is not set: use ONCALL_MODEL=scripted")
-    elif reachable(base.hostname, base.port or (443 if base.scheme == "https" else 80)):
-        c.ok(os.environ.get("ONCALL_MODEL", "gpt-4.1"))
+    c.start("Model route")
+    route = model_route()
+    if route == "direct":
+        try:
+            from openai import OpenAI
+
+            OpenAI(timeout=20, max_retries=0).chat.completions.create(model=os.environ.get("ONCALL_MODEL", "gpt-4.1"), messages=[{"role": "user", "content": "ok"}], max_tokens=1)
+            c.ok(f"{os.environ.get('ONCALL_MODEL', 'gpt-4.1')} with your OPENAI_API_KEY, not the proxy (ONCALL_OPENAI_DIRECT=1); a 1-token test call worked")
+        except Exception as error:
+            c.fail(f"The OpenAI call failed ({str(error)[:120]}). Check OPENAI_API_KEY, and that the key can use {os.environ.get('ONCALL_MODEL', 'gpt-4.1')}")
+    elif route == "proxy":
+        base = urlsplit(os.environ["LITELLM_BASE_URL"])
+        if reachable(base.hostname, base.port or (443 if base.scheme == "https" else 80)):
+            c.ok(f"{os.environ.get('ONCALL_MODEL', 'gpt-4.1')} through the LiteLLM proxy")
+        else:
+            c.skip("the proxy is not reachable (VPN?): connect, or test with your own key (OPENAI_API_KEY and ONCALL_OPENAI_DIRECT=1), or use ONCALL_MODEL=scripted")
     else:
-        c.skip("not reachable (VPN?): use ONCALL_MODEL=scripted, or connect and run this again")
+        c.skip("no model route: set LITELLM_API_KEY and LITELLM_BASE_URL (the demo), or OPENAI_API_KEY and ONCALL_OPENAI_DIRECT=1 (testing), or use ONCALL_MODEL=scripted")
     from launchkit import runtime_flags
 
     flags = runtime_flags.read()

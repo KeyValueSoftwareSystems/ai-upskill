@@ -673,3 +673,139 @@ def test_doctor_spots_alerts_that_also_fire_on_the_demo_traffic():
     configs = [alert("LaunchKit image errors", service="launchkit-oncall-demo", environment="production"), alert("everything"), alert("paused everything", enabled=False),
                alert("spike", environment="oncall-spike"), alert("other service", service="checkout"), alert("demo only", service="launchkit-oncall-demo")]
     assert {c["name"] for c in doctor.rivals(configs)} == {"everything", "demo only"}
+
+
+# -- the real-model path, against a stand-in for the LiteLLM proxy -----------------------------------------------------
+
+
+class FakeProxy:
+    """A local OpenAI-compatible server that answers like a model would: the investigation asks Netra, opens the file the stack
+    trace names, then decides; the postmortem opens the file and writes its parts and a patch. It exercises everything on our side
+    of the real path (Agno's tool calls, structured output, the tools' arguments, the read log, the cost) with no VPN. It says nothing
+    about whether gpt-4.1 would reason the same way."""
+
+    def __init__(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        proxy = self
+        self.requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                proxy.requests.append(body)
+                reply = json.dumps(proxy.answer(body)).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+
+    @staticmethod
+    def completion(message, finish):
+        return {"id": "fake", "object": "chat.completion", "created": 0, "model": "gpt-4.1", "choices": [{"index": 0, "message": {"role": "assistant", **message}, "finish_reason": finish}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 100, "total_tokens": 1100}}
+
+    def answer(self, body):
+        postmortem = "postmortem" in json.dumps(body["messages"][0]).lower()
+        done = sum(1 for m in body["messages"] if m["role"] == "tool")
+        call = lambda name, arguments: self.completion({"content": None, "tool_calls": [{"id": f"call_{done}", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}]}, "tool_calls")  # noqa: E731
+        if postmortem:
+            if done == 0:
+                return call("read_source", {"path": "launchkit/adapters/image_providers.py", "start": 30, "end": 40})
+            parts = {"impact": "Ember posters failed.", "cause": "IndexError in accent_colour: Ember has two colours.", "action": "None; handed to a person.", "verification": "Not run.",
+                     "follow_up": "Proposed, unverified, not applied.", "patch": "-    return list(colours.values())[2]\n+    return list(colours.values())[-1]"}
+            return self.completion({"content": json.dumps(parts)}, "stop")
+        if done == 0:
+            return call("netra", {"tool": "netra_query_traces", "arguments": {"startTime": "2026-12-16T10:40:00.000Z", "endTime": "2026-12-16T10:43:00.000Z"}})
+        if done == 1:
+            return call("read_source", {"path": "launchkit/adapters/image_providers.py", "start": 30, "end": 45})
+        plan = {"next": "escalate", "finding": "IndexError in accent_colour: the code takes a third colour and Ember has two. All failures are tenant ember.", "evidence": ["t1", "t4"], "action": None}
+        return self.completion({"content": json.dumps(plan)}, "stop")
+
+
+def test_the_real_model_path_works_end_to_end(monkeypatch, tmp_path):
+    """With the real model path (Agno, the proxy client, structured output, tool calls) against a stand-in proxy: the investigation calls Netra and read_source through its tools and returns a decision with its reads and cost, and the postmortem returns its parts and a patch"""
+    from launchkit.oncall.agent import Investigator
+    from launchkit.oncall.intake import IncidentInput
+
+    proxy = FakeProxy()
+    try:
+        monkeypatch.setenv("LITELLM_API_KEY", "test-key")
+        monkeypatch.setenv("LITELLM_BASE_URL", proxy.url)
+        monkeypatch.setattr(runtime_flags, "settings", replace(defaults, data_dir=tmp_path))
+        mcp = FakeMcp({"ember"}, "builtins.IndexError", "list index out of range")
+        asked = []
+        real_call = mcp.call
+        mcp.call = lambda tool, arguments: (asked.append(tool), real_call(tool, arguments))[1]
+        inp = IncidentInput(alert=alert_from(), incident_id="i", prompt_version="v", model="gpt-4.1", service="launchkit-oncall-demo", environment="production", short_id="INC-0042")
+        step = Investigator(mcp).step(inp, "12:00:00  alert    Critical", 1)
+        assert step["next"] == "escalate" and step["action"] is None and "accent_colour" in step["finding"] and step["evidence"] == ["t1", "t4"]
+        assert asked == ["netra_query_traces"], "the model's netra tool reached Netra's MCP"
+        assert step["reads"] == ["read launchkit/adapters/image_providers.py:30-45"], "the file it opened is recorded for the timeline"
+        assert 0 < step["cost"] < 0.05, "cost is computed from the proxy's token counts"
+        reads = []
+        parts = Investigator(mcp).postmortem(inp, "12:00:00  alert    Critical\n12:00:05  step 1   ...", reads)
+        assert parts["cause"].startswith("IndexError") and parts["patch"].startswith("-") and set(parts) == {"impact", "cause", "action", "verification", "follow_up", "patch"}
+        assert reads == ["read launchkit/adapters/image_providers.py:30-40"], "the postmortem writer's reads are recorded too"
+        # what the model was given: the system prompt with the facts, the tools by name, and no way to apply a fix
+        first = proxy.requests[0]
+        names = {t["function"]["name"] for t in first["tools"]}
+        assert names == {"netra", "read_flags", "read_source", "search_code"} and "launchkit-oncall-demo" in json.dumps(first["messages"][0])
+        # a model copies what it is shown: no prompt may contain a number it could repeat as if it had measured it ("14 of 41")
+        import re
+
+        systems = [json.dumps(r["messages"][0]) for r in proxy.requests]
+        assert len(systems) >= 2 and all(not re.search(r"\b\d+ of \d+\b", text) for text in systems), "a prompt contains an example count the model could copy"
+        assert all("code bug" in text for text in systems), "both prompts say that a code line assuming data is a code bug"
+    finally:
+        proxy.close()
+
+
+def test_a_personal_openai_key_is_used_only_when_asked(monkeypatch):
+    """The agent goes through the LiteLLM proxy by default; with ONCALL_OPENAI_DIRECT=1 and an OPENAI_API_KEY it calls OpenAI directly (for testing off the VPN); the flag without a key changes nothing"""
+    from launchkit.adapters.models import ProxyChat
+    from launchkit.oncall import doctor
+    from launchkit.oncall.agent import Investigator
+    from launchkit.oncall.intake import IncidentInput
+
+    inp = IncidentInput(alert=alert_from(), incident_id="i", prompt_version="v", model="gpt-4.1", service="s", environment="e")
+    monkeypatch.setenv("LITELLM_API_KEY", "proxy-key")
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://proxy.example/v1")
+    monkeypatch.delenv("ONCALL_OPENAI_DIRECT", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert isinstance(Investigator().agent(inp, "x", None, None).model, ProxyChat) and doctor.model_route() == "proxy"
+    monkeypatch.setenv("ONCALL_OPENAI_DIRECT", "1")
+    assert isinstance(Investigator().agent(inp, "x", None, None).model, ProxyChat) and doctor.model_route() == "proxy", "the flag alone, with no key, changes nothing"
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    model = Investigator().agent(inp, "x", None, None).model
+    assert not isinstance(model, ProxyChat) and model.id == "gpt-4.1" and doctor.model_route() == "direct"
+    monkeypatch.delenv("ONCALL_OPENAI_DIRECT")
+    assert isinstance(Investigator().agent(inp, "x", None, None).model, ProxyChat), "a key in the environment alone does not switch the route"
+
+
+def test_trace_queries_give_the_model_true_counts():
+    """A trace query's result reaches the model as true counts over every trace (failed, by tenant) with a compact list, so a long list is never cut to its first few rows and miscounted; any other long result is cut with a visible [CUT] marker"""
+    from launchkit.oncall.agent import MAX_TOOL_TEXT, Investigator
+
+    mcp = FakeMcp({"ember"}, "builtins.IndexError", "list index out of range")
+    mcp.traces = [{"id": f"t{i}", "tenant_id": ["alder", "ember", "harbor"][i % 3], "has_error": i % 3 == 1, "name": "turn", "padding": "x" * 900} for i in range(60)]
+    netra = Investigator(mcp).tools([])[0]
+    out = netra("netra_query_traces", {"startTime": "a", "endTime": "b", "limit": 100, "filters": []})
+    got = json.loads(out)
+    assert got["summary"]["returned"] == 60 and got["summary"]["failed"] == 20 and got["summary"]["failed_by_tenant"] == {"ember": 20}
+    assert got["summary"]["returned_by_tenant"] == {"alder": 20, "ember": 20, "harbor": 20} and got["traces_shown"] == 30 and len(out) < MAX_TOOL_TEXT
+    mcp.call = lambda tool, arguments: "y" * (MAX_TOOL_TEXT + 500)
+    cut = netra("netra_get_trace_by_id", {"traceId": "t1"})
+    assert "[CUT: 500 more characters not shown" in cut
