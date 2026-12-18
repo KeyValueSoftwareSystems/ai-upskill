@@ -5,6 +5,8 @@ thread, investigates through the Netra MCP, proposes one fix, waits for a person
 recovery **in code** (not by the model), and posts a postmortem. If it can't fix the problem (a real code bug), it hands over to a
 person instead of guessing.
 
+> **Never paste a token, API key or webhook URL into Slack, a ticket or a commit.** Your `.env` is git-ignored: keep it that way.
+>
 > **Use your own Slack app and your own Netra project.** Socket Mode splits events between every listener on one Slack app, so two
 > people sharing an app get each other's alerts and Approve clicks. One Netra project means one set of traces and one alert rule for
 > everyone: take turns, or make your own.
@@ -16,9 +18,10 @@ The other pages: `verify.md` (how to check it works, and what is not verified ye
 
 ## 1. What you need
 
+- `git` and [`uv`](https://docs.astral.sh/uv/).
 - The Temporal CLI. macOS: `brew install temporal`. Linux: `curl -sSf https://temporal.download/cli.sh | sh`, then add it to your PATH with
   `export PATH="$PATH:$HOME/.temporalio/bin"` (Homebrew on Linux works too: `brew install temporal`). Other systems: <https://docs.temporal.io/cli>.
-- A channel to use (a private one is fine).
+- A channel to use (a private one is fine), and permission to create Slack apps in the workspace.
 - A Netra account where you can create a project https://demo.getnetra.ai.
 - For section 7 only: either your own OpenAI API key, or the VPN plus KeyValue's LiteLLM proxy key.
 
@@ -61,7 +64,7 @@ About 10 minutes.
       secret: paste it into Netra only.
 4. **Create the alert rule** with one command, once section 4 is done: `uv run launchkit oncall setup-alert`. It creates
    "LaunchKit image errors": the error rate of service `launchkit-oncall-demo` in environment `production`, critical above 20 % and
-   warning above 10 % for 2 minutes, checked every 60 s, sent to your Slack contact point. It is safe to run twice.
+   warning above 10 % for 2 minutes, checked every 60 s, sent to your Slack contact point. It is safe to run twice. It warns you if another enabled alert would also fire on the demo's traffic: pause that one in Netra, or a second incident starts for every failure.
 5. **Netra's bot id** (`NETRA_SLACK_BOT_ID`). Netra's alerts arrive through the webhook app (`Netra Alerts`), so they carry *its* bot
    id. You need it before you can start the agent, and you get it by making that app post once. Send a test message through the
    webhook (use your own URL; it never goes in Slack or a commit):
@@ -73,6 +76,9 @@ About 10 minutes.
    Then, after section 4 has put the Slack settings in `.env`, `uv run launchkit oncall up` (or `uv run launchkit oncall doctor`) lists
    the bot ids it sees in your channel. The one that posted the test is `NETRA_SLACK_BOT_ID`. It must differ from the LaunchKit
    On-Call bot's own id, or the listener never sees an alert.
+
+**Also needed:** your Netra org must have the feature flags `TRACES`, `CUSTOM_DASHBOARD` and `PUBLIC_ENDPOINTS` on (the agent reads traces and the
+per-minute error rate through them). `uv run launchkit oncall doctor` tells you if one is missing; a Netra admin can switch them on.
 
 ## 4. The repo and your `.env`
 
@@ -134,6 +140,8 @@ In a second terminal:  uv run launchkit oncall demo provider ...
 - It runs the agent in **scripted** mode (no model, no key) until section 7.
 - **Ctrl-C stops exactly what it started**, and leaves a Temporal you started yourself alone.
 - It tells you what is missing if `.env` is incomplete, if the Temporal CLI isn't installed, or if another worker is already running.
+- **First time:** if `NETRA_SLACK_BOT_ID` is still empty it stops and lists the bot ids it sees in your channel (after the webhook test
+  message from 3.5). Put Netra's in `.env` and run it again.
 - Temporal's UI is <http://localhost:8233>.
 
 In a **second terminal**, check the whole setup with `uv run launchkit oncall doctor`. It changes nothing; anything marked **FAIL**
@@ -231,6 +239,14 @@ for a partial failure? Is the cause right? Earlier runs had it invent a number a
 - Done and passing: the offline checks, the live demo triggered by Netra's own alert, and real-model runs of both scenarios.
 - **Not yet run live:** the latest prompt fixes (`oncall-v4`), the real model through KeyValue's proxy (our runs used a personal OpenAI
   key), and killing the worker mid-incident. So the first thing to try with the real model is one outage and one code bug on this branch.
+
+## What to send back
+
+Reply in the team thread with:
+
+- the **incident ids** (`uv run launchkit oncall show INC-000N`), and which scenario and model you ran;
+- anything that didn't match the steps above, and any step you had to work out yourself (so we can fix the guide);
+- any **wrong or invented number** in a postmortem: quote the sentence and say where the real number is.
 
 ## When something doesn't work
 
