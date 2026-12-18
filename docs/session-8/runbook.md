@@ -4,7 +4,7 @@ The agent answers a Netra error-rate alert for LaunchKit. Netra posts to Slack, 
 investigates through the Netra MCP, proposes one fix, waits for a person to approve, applies it once, checks recovery in
 code, and posts a postmortem. When it can't fix the problem (a code bug), it hands over to a person.
 
-To check that it works rather than to demo it, use `verify.md`. For how it is built, `oncall-agent-spec.md`.
+New here? Start with `getting-started.md` (setup and the demo, in order). To check that it works rather than to demo it, use `verify.md`. For how it is built, `oncall-agent-spec.md`.
 
 ## What has been run live, and what has not
 

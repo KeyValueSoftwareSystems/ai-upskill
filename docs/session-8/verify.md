@@ -4,7 +4,7 @@ The on-call agent answers a Netra error-rate alert for LaunchKit: it starts one 
 Netra MCP, proposes one fix, waits for a person to approve, applies it once, checks recovery in code, and posts a
 postmortem. If it can't fix the problem (a code bug), it hands over to a person.
 
-This page is for someone who didn't build it. Pick a level; each needs more setup and proves more. To run the live demo, read
+**New here? Start with `getting-started.md`**: setup and the demo, in order. This page is for someone who didn't build it. Pick a level; each needs more setup and proves more. To run the live demo, read
 `runbook.md`; for how it is built, `oncall-agent-spec.md`.
 
 | Level | Needs | Takes | Proves |
