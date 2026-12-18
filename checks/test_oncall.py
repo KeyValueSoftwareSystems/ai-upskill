@@ -446,11 +446,11 @@ def test_parser_reads_real_netra_messages():
     critical = alert_from("netra_alert_critical")
     assert (critical.level, critical.transition, critical.alert_name) == ("critical", "Critical", "launchkit-oncall-alert-60s")
     assert critical.window_start == "2026-12-16T10:40:01.230Z" and critical.window_end == "2026-12-16T10:42:01.230Z"
-    assert critical.project == "Sarath-upskill" and critical.current_value == "27.59 %" and critical.triggered_at == "Dec 16, 2026 at 10:42 AM UTC"
+    assert critical.project == "Upskill-demo" and critical.current_value == "27.59 %" and critical.triggered_at == "Dec 16, 2026 at 10:42 AM UTC"
     assert alert_from("netra_alert_critical_15min").alert_name == "launchkit-oncall-alert"
     resolved = alert_from("netra_alert_resolved")
     assert (resolved.level, resolved.triggered_at) == ("resolved", "Dec 16, 2026 at 10:49 AM UTC") and resolved.traces_url == ""
-    assert group_id(critical) == group_id(resolved).replace("alert-60s", "alert-60s") == "sarath-upskill-launchkit-oncall-alert-60s"
+    assert group_id(critical) == group_id(resolved).replace("alert-60s", "alert-60s") == "upskill-demo-launchkit-oncall-alert-60s"
     event = json.loads((FIXTURES / "netra_alert_critical.json").read_text(encoding="utf-8"))
     emoji = json.loads(json.dumps(event).replace(":red_circle: Critical", "🔴 Escalated to critical"))
     assert (parse(emoji).level, parse(emoji).transition) == ("critical", "Escalated to critical")

@@ -20,7 +20,7 @@
           "block_id": "y5rG4",
           "text": {
             "type": "mrkdwn",
-            "text": "Error rate in Sarath-upskill is back below the 20 % threshold, and the alert is no longer triggered.",
+            "text": "Error rate in Upskill-demo is back below the 20 % threshold, and the alert is no longer triggered.",
             "verbatim": false
           }
         },
@@ -67,7 +67,7 @@
             },
             {
               "type": "mrkdwn",
-              "text": "*Project*\nSarath-upskill",
+              "text": "*Project*\nUpskill-demo",
               "verbatim": false
             }
           ]

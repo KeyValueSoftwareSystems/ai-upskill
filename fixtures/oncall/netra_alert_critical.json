@@ -20,7 +20,7 @@
           "block_id": "+QMi4",
           "text": {
             "type": "mrkdwn",
-            "text": "Error rate in Sarath-upskill has been above the 20 % critical threshold for 2 minutes. It’s at 27.59 %, 37.93% over.",
+            "text": "Error rate in Upskill-demo has been above the 20 % critical threshold for 2 minutes. It’s at 27.59 %, 37.93% over.",
             "verbatim": false
           }
         },
@@ -67,7 +67,7 @@
             },
             {
               "type": "mrkdwn",
-              "text": "*Project*\nSarath-upskill",
+              "text": "*Project*\nUpskill-demo",
               "verbatim": false
             }
           ]
