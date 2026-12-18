@@ -20,6 +20,21 @@ def add_oncall_parser(sub):
     inject = actions.add_parser("inject", help="post a saved real Netra alert (labelled injected) and route it, as if Netra had sent it")
     inject.add_argument("--times", type=int, default=1, help="route the same message this many times: it must still be one incident")
     inject.add_argument("--fixture", default="critical", help="which saved alert in fixtures/oncall: critical, critical_15min or resolved")
+    actions.add_parser("doctor", help="check everything the demo needs (Temporal, Slack, Netra, the alert rule, traffic, the model) and say what to fix; changes nothing")
+    setup = actions.add_parser("setup-alert", help="create the Netra alert rule the agent answers, in your project (once; an existing rule is left alone)")
+    setup.add_argument("--name", default="LaunchKit image errors")
+    setup.add_argument("--contact-point", default=None, help="the Slack contact point's name (needed only if there is more than one)")
+    setup.add_argument("--interval", type=int, default=60, help="seconds between evaluations (default 60)")
+    setup.add_argument("--critical", type=float, default=20, help="critical above this error rate, percent (default 20)")
+    setup.add_argument("--warning", type=float, default=10, help="warning above this error rate, percent (default 10)")
+    e2e = actions.add_parser("e2e", help="run the whole demo end to end (traffic, fault, alert, agent) and report PASS/FAIL for every place you would look")
+    e2e.add_argument("--scenario", choices=["provider", "code"], default="provider", help="provider: a provider outage the agent fixes. code: a code bug it can't fix, so it hands over")
+    e2e.add_argument("--scripted", action="store_true", help="the scripted investigator instead of the model (no VPN needed)")
+    e2e.add_argument("--auto-approve", action="store_true", help="signal the approval to Temporal instead of waiting for a click in Slack (hands-off; needs no listener)")
+    e2e.add_argument("--real-alert", action="store_true", help="wait for Netra's real alert instead of posting a saved one (the Slack listener must be running)")
+    e2e.add_argument("--no-traffic", action="store_true", help="the poster traffic is already running (scripts/oncall_traffic.py)")
+    e2e.add_argument("--warmup", type=int, default=45, help="seconds of healthy traffic before the fault (default 45)")
+    e2e.add_argument("--lag", type=int, default=60, help="seconds after the fault for failing traces to reach Netra (default 60)")
     status = actions.add_parser("status", help="the incidents so far: id, alert, state in Temporal, how it ended")
     status.add_argument("--all", action="store_true", help="every incident (default: the last 10)")
     show = actions.add_parser("show", help="one incident: its Temporal state, its timeline and its postmortem")
@@ -49,9 +64,28 @@ def cmd_fault(args):
     return 0
 
 
+def e2e_(args):
+    from launchkit.oncall.e2e import e2e
+
+    return e2e(args)
+
+
+def doctor_():
+    from launchkit.oncall.doctor import doctor
+
+    return doctor()
+
+
+def setup_alert_(args):
+    from launchkit.oncall.doctor import setup_alert
+
+    return setup_alert(args)
+
+
 def cmd_oncall(args):
     return {"worker": lambda: asyncio.run(worker()), "listen": lambda: asyncio.run(listen()), "inject": lambda: asyncio.run(inject(args)),
-            "status": lambda: asyncio.run(status(args)), "show": lambda: asyncio.run(show(args))}[args.action]() or 0
+            "status": lambda: asyncio.run(status(args)), "show": lambda: asyncio.run(show(args)),
+            "doctor": lambda: asyncio.run(doctor_()), "setup-alert": lambda: setup_alert_(args), "e2e": lambda: asyncio.run(e2e_(args))}[args.action]() or 0
 
 
 async def connect():

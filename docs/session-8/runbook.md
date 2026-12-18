@@ -21,7 +21,8 @@ rehearsal. To check that it works, start with `verify.md`.
 3. **Slack app** (our on-call app, not Netra's): Socket Mode on; bot scopes `chat:write`, `groups:history` (the channel is
    private), `users:read`; event subscription `message.groups`; **Interactivity on** (the Approve/Reject buttons);
    the bot invited to the channel. Netra must keep posting through its own Slack app: Bolt ignores its own bot.
-4. **Netra alert rule** "LaunchKit image errors", **created 18 Dec through the MCP** (id `8e5411d1-7bad-46cb-9333-2638c0b4a4c7`,
+4. **Netra alert rule** "LaunchKit image errors": create it with `uv run launchkit oncall setup-alert` (needs a Slack contact
+   point made in the Netra UI first; safe to run twice). In this project it was **created 18 Dec through the MCP** (id `8e5411d1-7bad-46cb-9333-2638c0b4a4c7`,
    contact point `launchkit-oncall-channel`): scope Trace, metric Error Rate (Percentage), filters Service =
    `launchkit-oncall-demo` and Environment = `production`; Critical above 20 % for 2 minutes; Warning above 10 % for
    2 minutes (optional); evaluation interval 60 s; contact point Slack to the channel. Org flags `TRACES`,
@@ -33,6 +34,9 @@ rehearsal. To check that it works, start with `verify.md`.
    **paused in the Netra UI on 18 Dec** (the MCP has no update or delete tool for alerts); keep it paused.
 
 ## The demo
+
+First `uv run launchkit oncall doctor` (checks the setup, changes nothing). To run the whole thing as one command with a pass/fail
+report: `uv run launchkit oncall e2e --scenario provider --scripted --auto-approve` (see `verify.md`).
 
 Five terminals (all from the repo root):
 

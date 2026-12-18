@@ -604,3 +604,72 @@ def test_code_tools_stay_inside_the_source(monkeypatch):
     assert ok.splitlines()[0].startswith("launchkit/adapters/image_providers.py lines 1-80") and len(ok.splitlines()) == 81
     assert any("accent_colour" in hit for hit in code.search_code("accent_colour").splitlines())
     assert reads[-1] == "read launchkit/adapters/image_providers.py:1-80"
+
+
+# -- the team's setup helpers ------------------------------------------------------------------------------------------
+
+
+class FakeAlertsMcp:
+    """Netra's alert tools, canned: what exists, the contact points, and a record of what was created."""
+
+    def __init__(self, existing=(), points=(("c1", "team-slack", "slack"),)):
+        self.existing = list(existing)
+        self.points = [{"id": i, "name": n, "type": t} for i, n, t in points]
+        self.created = []
+
+    def call(self, tool, arguments):
+        if tool == "netra_list_alerts":
+            return json.dumps([{"alertConfig": {"id": c["id"], "name": c["name"]}} for c in self.existing])
+        if tool == "netra_get_alert":
+            return json.dumps({"alertConfig": next(c for c in self.existing if c["id"] == arguments["alertConfigId"])})
+        if tool == "netra_list_contact_points":
+            return json.dumps(self.points)
+        if tool == "netra_list_alert_metrics":
+            return json.dumps([{"id": "m-latency", "metric_type": "Latency"}, {"id": "m-error", "metric_type": "Error Rate"}])
+        self.created.append(arguments)
+        return json.dumps({"id": "new-id", "name": arguments["name"]})
+
+
+def alert_args(**changes):
+    import argparse
+
+    return argparse.Namespace(**{"name": "LaunchKit image errors", "contact_point": None, "interval": 60, "critical": 20, "warning": 10, **changes})
+
+
+def test_setup_alert_creates_the_rule_once(capsys):
+    """setup-alert makes 'LaunchKit image errors': error rate of service launchkit-oncall-demo in production, critical above 20 % and warning above 10 % for 2 minutes, every 60 s, to the one Slack contact point; run again, it creates nothing"""
+    from launchkit.oncall import doctor
+
+    mcp = FakeAlertsMcp()
+    assert doctor.setup_alert(alert_args(), mcp) == 0
+    (made,) = mcp.created
+    assert made["name"] == "LaunchKit image errors" and made["metricId"] == "m-error" and made["metricAggregationMethod"] == "Percentage" and made["reEvaluationIntervalSeconds"] == 60
+    assert made["contactPoints"] == ["c1"] and made["resourceType"] == "trace"
+    assert {(r["severity"], r["thresholdValue"], r["duration"], r["durationUnit"]) for r in made["alertRules"]} == {("CRITICAL", 20, 2, "MINUTE"), ("WARNING", 10, 2, "MINUTE")}
+    assert {(f["field"], f["value"]) for f in made["filters"]} == {("service", "launchkit-oncall-demo"), ("environment", "production")}
+    again = FakeAlertsMcp(existing=[{"id": "a1", "name": "LaunchKit image errors", "enabled": True}])
+    assert doctor.setup_alert(alert_args(), again) == 0 and not again.created and "already exists" in capsys.readouterr().out
+
+
+def test_setup_alert_needs_a_slack_contact_point(capsys):
+    """Slack contact points are made in the Netra UI: with none (only email), or two and no name given, setup-alert creates nothing and says what to do; with --contact-point it picks the named one"""
+    from launchkit.oncall import doctor
+
+    only_email = FakeAlertsMcp(points=(("e1", "mail", "email"),))
+    assert doctor.setup_alert(alert_args(), only_email) == 1 and not only_email.created and "Netra UI" in capsys.readouterr().out
+    two = FakeAlertsMcp(points=(("c1", "team-a", "slack"), ("c2", "team-b", "slack")))
+    assert doctor.setup_alert(alert_args(), two) == 1 and not two.created
+    assert doctor.setup_alert(alert_args(contact_point="team-b"), two) == 0 and two.created[0]["contactPoints"] == ["c2"]
+
+
+def test_doctor_spots_alerts_that_also_fire_on_the_demo_traffic():
+    """An enabled error-rate alert with no filters (or the demo's own) is a rival that starts a second incident; one for another environment, a paused one, and ours are not"""
+    from launchkit.oncall import doctor
+
+    def alert(name, enabled=True, **filters):
+        return {"id": name, "name": name, "enabled": enabled, "resourceType": "trace", "metricType": "Error Rate",
+                "filters": [{"field": k, "value": v, "operator": "equals"} for k, v in filters.items()]}
+
+    configs = [alert("LaunchKit image errors", service="launchkit-oncall-demo", environment="production"), alert("everything"), alert("paused everything", enabled=False),
+               alert("spike", environment="oncall-spike"), alert("other service", service="checkout"), alert("demo only", service="launchkit-oncall-demo")]
+    assert {c["name"] for c in doctor.rivals(configs)} == {"everything", "demo only"}

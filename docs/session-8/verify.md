@@ -9,7 +9,7 @@ This page is for someone who didn't build it. Pick a level; each one needs more 
 | Level | Needs | Takes | Proves |
 |---|---|---|---|
 | 1. Offline checks | Python env, one download | 2 min | Every safety rule, with a fake clock and fake Slack, Netra and model |
-| 2. Live, scripted model | Slack app, Netra project, Temporal CLI | 15 min | The whole chain on real Slack, Netra and Temporal. Only the model's reasoning is replaced by fixed reads |
+| 2. Live, scripted model | Slack app, Netra project, Temporal CLI | 10 min | The whole chain on real Slack, Netra and Temporal. Only the model's reasoning is replaced by fixed reads. One command runs it and reports PASS/FAIL |
 | 3. Live, real model | Level 2 plus the VPN (LiteLLM proxy) | 15 min | The model's own investigation, code reading and postmortem |
 
 For how it is built, read `oncall-agent-spec.md`. To run the demo, read `runbook.md`.
@@ -44,10 +44,27 @@ Expected: `23 passed`. Each line is a promise. The ones to read first:
 `ONCALL_MODEL=scripted` makes the investigation use the same read-only Netra calls in a fixed order instead of a model.
 Slack, Netra, Temporal, the approval, the fix and the recovery check are all real. It needs no VPN.
 
+**The quickest way: one command, a pass/fail report.** After the one-time setup below:
+
+```
+uv run launchkit oncall doctor                                  # checks the setup, changes nothing, says what to fix
+uv run launchkit oncall e2e --scenario provider --scripted --auto-approve   # about 8 minutes, hands-off
+uv run launchkit oncall e2e --scenario code --scripted                      # about 4 minutes
+```
+
+`e2e` starts the poster traffic, turns a fault on, posts a saved real Netra alert, lets the agent run, then checks what
+happened in Temporal, the files, Slack and Netra and prints a PASS/FAIL line for each (14 for the code scenario). It turns the
+fault off and stops the traffic at the end. `--auto-approve` signals the approval to Temporal instead of a Slack click, so it
+is the one thing that run does not exercise (the Approve click and its confirm dialog): do it once by hand, as below.
+Leave the Slack listener off for an `--auto-approve` run, or Netra's real alert starts a second incident. Other flags:
+`--real-alert` waits for Netra's own alert (listener running) instead of posting a saved one; `--no-traffic` if
+`oncall_traffic.py` is already running. It needs a Temporal server and a worker already running (`doctor` says if not).
+
 **Set up once** (details in `runbook.md`, "One-time setup"): the Temporal CLI (`brew install temporal`); a Slack app with
 Socket Mode and Interactivity on, scopes `chat:write`, `groups:history`, `users:read`, the event `message.groups`, the bot
-invited to a channel; a Netra project with the alert "LaunchKit image errors" (Slack contact point, service
-`launchkit-oncall-demo`, environment `production`); and your own `.env` (copy `.env.example`; your Slack user id in
+invited to a channel; a Slack **contact point** in Netra (Settings > Contact points: it holds credentials, so it is made in
+the UI) and then `uv run launchkit oncall setup-alert`, which creates the alert "LaunchKit image errors" (service
+`launchkit-oncall-demo`, environment `production`) and is safe to run twice; and your own `.env` (copy `.env.example`; your Slack user id in
 `ONCALL_APPROVERS`, or your Approve click is refused). Never share `.env`.
 
 **Run** (each in its own terminal, from the repo root):
@@ -138,6 +155,8 @@ Said plainly, so nobody assumes otherwise:
 - **Timing**: `VERIFY_DELAY` and `VERIFY_LAG` in `launchkit/oncall/limits.py` are measured on one laptop, not tuned.
 
 ## When it doesn't work
+
+Run `uv run launchkit oncall doctor` first: it checks all of this and names the fix.
 
 | Symptom | Likely cause |
 |---|---|
