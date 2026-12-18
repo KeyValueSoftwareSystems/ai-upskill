@@ -1,0 +1,128 @@
+{
+  "type": "message",
+  "subtype": "bot_message",
+  "text": "",
+  "attachments": [
+    {
+      "id": 1,
+      "blocks": [
+        {
+          "type": "header",
+          "block_id": "X7Zxf",
+          "text": {
+            "type": "plain_text",
+            "text": ":large_green_circle: Resolved: launchkit-oncall-alert-60s",
+            "emoji": true
+          }
+        },
+        {
+          "type": "section",
+          "block_id": "S7RDR",
+          "text": {
+            "type": "mrkdwn",
+            "text": "Error rate in Sarath-upskill is back below the 20 % threshold, and the alert is no longer triggered.",
+            "verbatim": false
+          }
+        },
+        {
+          "type": "section",
+          "block_id": "Sm+NK",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Current value*\n3.57 %",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Threshold*\n20 %",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "EYXLy",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Metric*\nError Rate",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Condition*\nAbove 20 % for 2 minutes",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "N/YzC",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Organization*\nKeyvalue",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Project*\nSarath-upskill",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "CpMCV",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Scope*\nTrace",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Resolved at*\nDec 16, 2026 at 10:49 AM UTC",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "actions",
+          "block_id": "owl0E",
+          "elements": [
+            {
+              "type": "button",
+              "action_id": "vs1/k",
+              "text": {
+                "type": "plain_text",
+                "text": "View Alert",
+                "emoji": true
+              },
+              "url": "https://demo.getnetra.ai/alerts?currentOrg=b5acbf84-917c-4f05-99e2-32ca09dac6fe&currentProject=06037cc0-ec14-4cdb-94bd-fe27828eb31d"
+            }
+          ]
+        },
+        {
+          "type": "context",
+          "block_id": "5jCOc",
+          "elements": [
+            {
+              "type": "mrkdwn",
+              "text": "Automated message from Netra · <https://demo.getnetra.ai/alerts?currentOrg=b5acbf84-917c-4f05-99e2-32ca09dac6fe&amp;currentProject=06037cc0-ec14-4cdb-94bd-fe27828eb31d|Manage alerts> · <https://docs.getnetra.ai/|Get help>",
+              "verbatim": false
+            }
+          ]
+        }
+      ],
+      "color": "#22A06B",
+      "fallback": "Resolved: launchkit-oncall-alert-60s"
+    }
+  ],
+  "ts": "1797418141.525199",
+  "bot_id": "B0CT293A946",
+  "channel": "C0CSNR8U5U7",
+  "event_ts": "1797418141.525199",
+  "channel_type": "group"
+}

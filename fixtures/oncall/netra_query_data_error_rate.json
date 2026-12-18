@@ -1,0 +1,1 @@
+{"success": true, "data": {"timeRange": {"startTime": "2026-12-16T10:41:00.000Z", "endTime": "2026-12-16T10:42:00.000Z"}, "data": [{"date": "2026-12-16T10:41:00Z", "value": 41.38}, {"date": "2026-12-16T10:42:00Z", "value": 0}]}, "error": null, "meta": {"path": "/public/dashboard/query-data", "statusCode": 200}}

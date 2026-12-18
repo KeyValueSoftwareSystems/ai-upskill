@@ -1,0 +1,128 @@
+{
+  "type": "message",
+  "subtype": "bot_message",
+  "text": "",
+  "attachments": [
+    {
+      "id": 1,
+      "blocks": [
+        {
+          "type": "header",
+          "block_id": "tzCx/",
+          "text": {
+            "type": "plain_text",
+            "text": ":red_circle: Critical: launchkit-oncall-alert",
+            "emoji": true
+          }
+        },
+        {
+          "type": "section",
+          "block_id": "2g1fw",
+          "text": {
+            "type": "mrkdwn",
+            "text": "Error rate in Sarath-upskill has been above the 20 % critical threshold for 2 minutes. It’s at 33.33 %, 66.67% over.",
+            "verbatim": false
+          }
+        },
+        {
+          "type": "section",
+          "block_id": "Q2UrC",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Current value*\n33.33 %",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Critical threshold*\n20 %",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "/G6y+",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Metric*\nError Rate",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Condition*\nAbove 20 % for 2 minutes",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "1zQ+y",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Organization*\nKeyvalue",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Project*\nSarath-upskill",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "block_id": "SlUBE",
+          "fields": [
+            {
+              "type": "mrkdwn",
+              "text": "*Scope*\nTrace",
+              "verbatim": false
+            },
+            {
+              "type": "mrkdwn",
+              "text": "*Triggered at*\nDec 16, 2026 at 10:45 AM UTC",
+              "verbatim": false
+            }
+          ]
+        },
+        {
+          "type": "actions",
+          "block_id": "ED9hi",
+          "elements": [
+            {
+              "type": "button",
+              "action_id": "PIoVW",
+              "text": {
+                "type": "plain_text",
+                "text": "View Traces",
+                "emoji": true
+              },
+              "url": "https://demo.getnetra.ai/traces?currentOrg=b5acbf84-917c-4f05-99e2-32ca09dac6fe&currentProject=06037cc0-ec14-4cdb-94bd-fe27828eb31d&period=custom&startTime=2026-12-16T10:43:03.022Z&endTime=2026-12-16T10:45:03.022Z"
+            }
+          ]
+        },
+        {
+          "type": "context",
+          "block_id": "MFLQy",
+          "elements": [
+            {
+              "type": "mrkdwn",
+              "text": "Automated message from Netra · <https://demo.getnetra.ai/alerts?currentOrg=b5acbf84-917c-4f05-99e2-32ca09dac6fe&amp;currentProject=06037cc0-ec14-4cdb-94bd-fe27828eb31d|Manage alerts> · <https://docs.getnetra.ai/|Get help>",
+              "verbatim": false
+            }
+          ]
+        }
+      ],
+      "color": "#D92D20",
+      "fallback": "Critical: launchkit-oncall-alert"
+    }
+  ],
+  "ts": "1797417903.219879",
+  "bot_id": "B0CT293A946",
+  "channel": "C0CSNR8U5U7",
+  "event_ts": "1797417903.219879",
+  "channel_type": "group"
+}

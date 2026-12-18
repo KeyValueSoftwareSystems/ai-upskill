@@ -1,0 +1,606 @@
+"""Session 8's checks: the on-call agent, offline. Temporal's time-skipping server, and fakes for Slack, Netra and the model.
+
+    uv run pytest checks/test_oncall.py          or: uv run launchkit check oncall
+
+A real Netra alert (fixtures/oncall) starts an incident; the model's decisions are scripted, the clock is fake, so a
+ten-minute approval timeout and three verification minutes take no time. The first run downloads Temporal's test server
+(uv run python -m launchkit.check_setup does it ahead of time).
+"""
+
+import asyncio
+import json
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
+import pytest
+from opentelemetry import trace as otel
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from temporalio.testing import WorkflowEnvironment
+from temporalio.worker import Worker
+
+from launchkit import observability, runtime_flags
+from launchkit.adapters.image_providers import ImageProviderError
+from launchkit.agents.main_agent import run_main
+from launchkit.oncall import intake, limits, temporal_view
+from launchkit.oncall.activities import Activities
+from launchkit.oncall.intake import group_id, parse, route
+from launchkit.oncall.workflow import Decision, IncidentWorkflow
+from launchkit.settings import ROOT, settings as defaults
+
+FIXTURES = ROOT / "fixtures" / "oncall"
+PROPOSE = {"next": "propose", "finding": "Image generations fail on provider gpu (upstream 503).", "evidence": ["t_ab12"], "cost": 0.01,
+           "action": {"name": "switch_image_provider", "to": "litellm"}}
+LOOK = {"next": "investigate", "finding": "14 of 41 traces failed; exception ImageProviderError in generate_image, image.provider=gpu.", "evidence": ["t_ab12"], "cost": 0.01, "action": None}
+
+
+ENV = []
+
+
+def alert_from(name="netra_alert_critical"):
+    return parse(json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8")))
+
+
+# -- the fakes ---------------------------------------------------------------------------------------------------------
+
+
+class FakeSlack:
+    """Messages by key, as Slack holds them: post adds one, update changes it in place. `posts` lists only what was newly posted."""
+
+    def __init__(self):
+        self.posts = []  # (key, text), a new message each
+        self.messages = {}  # key -> {"ts", "text", "blocks", "color"}
+        self.updates = []  # (key, text)
+
+    def find(self, channel, thread, key):
+        return self.messages.get(key)
+
+    def has(self, channel, thread, key):
+        return key in self.messages
+
+    def post(self, channel, thread, text, blocks, key, color=None):
+        self.posts.append((key, text))
+        self.messages[key] = {"ts": key, "text": text, "blocks": blocks or [], "color": color}
+
+    def update(self, channel, ts, text, blocks, key, color=None):
+        self.updates.append((key, text))
+        self.messages[key] = {"ts": ts, "text": text, "blocks": blocks or [], "color": color}
+
+    def keys(self, suffix):
+        return [text for key, text in self.posts if key.endswith(suffix)]
+
+    def message(self, suffix):
+        return next(m for key, m in self.messages.items() if key.endswith(suffix))
+
+    def words(self, suffix):
+        """All the text in one message's blocks, for asserting on what a reader sees."""
+        return json.dumps(self.message(suffix)["blocks"])
+
+
+class FakeNetra:
+    """The error rate follows the real flag: 30 % while images come from gpu, 0 % after the switch. `quiet` and `stuck` break that."""
+
+    def __init__(self, healthy=False, quiet=False, stuck=False):
+        self.healthy, self.quiet, self.stuck = healthy, quiet, stuck
+
+    def minute(self, start_iso):
+        fixed = (self.healthy or runtime_flags.read().get("image_provider") == "litellm") and not self.stuck
+        return {"rate": 0.0 if fixed else 30.0, "count": 3 if self.quiet else 30}
+
+
+class ScriptedModel:
+    """The investigator with its decisions written in advance: the last one repeats."""
+
+    def __init__(self, *steps):
+        self.steps, self.seen = list(steps), 0
+
+    def step(self, inp, timeline, n):
+        self.seen += 1
+        return dict(self.steps[min(n - 1, len(self.steps) - 1)])
+
+    def postmortem(self, inp, timeline, reads=None):
+        return {"impact": "i", "cause": "Postmortem written from the timeline.", "action": "a", "verification": "v", "follow_up": "f", "patch": None}
+
+
+# -- the harness -------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def loop():
+    return asyncio.new_event_loop()
+
+
+@pytest.fixture(scope="module")
+def env(loop):
+    from temporalio.contrib.opentelemetry import TracingInterceptor
+
+    # The same client the listener and worker use: with the tracing interceptor, and the search attributes registered.
+    environment = loop.run_until_complete(WorkflowEnvironment.start_time_skipping(interceptors=[TracingInterceptor()]))
+    loop.run_until_complete(temporal_view.register(environment.client))
+    ENV[:] = [environment]
+    yield environment
+    loop.run_until_complete(environment.shutdown())
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch, loop, env):
+    """Flags and incident files in a temp folder; returns run(scenario, ...) which starts a worker and runs the scenario."""
+    mine = replace(defaults, data_dir=tmp_path / "data")
+    monkeypatch.setattr(runtime_flags, "settings", mine)
+    monkeypatch.setattr(intake, "settings", mine)
+    monkeypatch.setenv("ONCALL_PAGE_USER", "UPAGE")
+    queue = f"oncall-{uuid.uuid4().hex[:6]}"
+    monkeypatch.setenv("TEMPORAL_TASK_QUEUE", queue)
+
+    class World:
+        slack = FakeSlack()
+
+        def run(self, scenario, model=None, netra=None):
+            acts = Activities(self.slack, netra or FakeNetra(), model or ScriptedModel(LOOK, PROPOSE))
+
+            async def go():
+                async with Worker(env.client, task_queue=queue, workflows=[IncidentWorkflow], activities=acts.everything(), activity_executor=ThreadPoolExecutor(4)):
+                    return await scenario(env.client)
+
+            return loop.run_until_complete(go())
+
+        def timeline(self, incident_id):
+            return (intake.incidents_dir() / incident_id / "timeline.md").read_text(encoding="utf-8")
+
+        def flags(self):
+            return runtime_flags.read()
+
+    return World()
+
+
+async def start(client, alert):
+    """Route the alert as the listener would; returns the incident's workflow handle and id."""
+    outcome = await route(alert, client)
+    assert outcome == "started"
+    incident_id = intake.open_incident(group_id(alert))
+    return client.get_workflow_handle(incident_id), incident_id
+
+
+async def result(handle):
+    """A handle from get_workflow_handle skips no time: unlock it here, as the test environment's own handles do."""
+    async with ENV[0].time_skipping_unlocked():
+        return await handle.result()
+
+
+async def until(handle, status):
+    for _ in range(400):
+        if (await handle.query("state"))["status"] == status:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"never reached {status}")
+
+
+async def click(handle, approved=True):
+    await until(handle, "waiting for approval")
+    await handle.signal("decision", Decision(approved, "U1", "now"))
+
+
+# -- 1 to 9: the incident ----------------------------------------------------------------------------------------------
+
+
+def test_one_incident_end_to_end(world):
+    """Alert, investigate, propose, approve, apply once, verify recovered in code, postmortem"""
+    async def scenario(client):
+        handle, incident_id = await start(client, alert_from())
+        await click(handle)
+        return incident_id, await result(handle)
+
+    incident_id, outcome = world.run(scenario)
+    assert outcome == "recovered"
+    assert [c["to"] for c in world.flags()["changes"]] == ["litellm"] and world.flags()["image_provider"] == "litellm"
+    assert len(world.slack.keys(":applied")) == 1 and len(world.slack.keys(":proposal")) == 1
+    timeline = world.timeline(incident_id)
+    assert "propose  switch_image_provider(to=litellm)" in timeline and "approved by <@U1>" in timeline and "recovered" in timeline
+    assert (intake.incidents_dir() / incident_id / "postmortem.md").exists()
+    assert intake.open_incident(group_id(alert_from())) is None, "the group should be free for the next incident"
+
+
+def test_the_thread_reads_like_a_product(world, monkeypatch):
+    """One status card updated through the incident (Recovered at the end), a step checklist, a proposal whose buttons are replaced by who approved, a line per verified minute, no stray posts, and a postmortem with links"""
+    monkeypatch.setenv("ONCALL_APPROVERS", "U1")
+
+    async def scenario(client):
+        handle, incident_id = await start(client, alert_from())
+        await click(handle)
+        return incident_id, await result(handle)
+
+    incident_id, outcome = world.run(scenario)
+    slack = world.slack
+    assert outcome == "recovered"
+    # the card: posted once, then changed in place, ending on the outcome, with the short id
+    assert len(slack.keys(":card")) == 1 and "INC-" in slack.message(":card")["text"] and "Recovered" in slack.words(":card")
+    states = [text for key, text in slack.updates if key.endswith(":card")]
+    assert [t.split(": ")[0].split(" ", 1)[1] for t in states] == ["Waiting for approval", "Applying the fix", "Verifying recovery", "Recovered"]
+    # the investigation is one message with a line per step, not a post per step
+    assert len(slack.keys(":steps")) == 1 and "Step 1" in slack.words(":steps")
+    # the proposal: buttons while waiting (checked below through the blocks), none after the decision, and who decided
+    proposal = slack.message(":proposal")
+    assert not any(b["type"] == "actions" for b in proposal["blocks"]) and "Approved" in slack.words(":proposal") and "<@U1>" in slack.words(":proposal")
+    # verification: a ticked line per whole minute
+    assert slack.words(":verify").count(":white_check_mark:") >= limits.VERIFY_WINDOW and "0.0% errors" in slack.words(":verify")
+    # nothing that needs a person, so no red page
+    assert not slack.keys(":outcome") and not slack.keys(":page-1")
+    # the postmortem: parts, and buttons that link out
+    words = slack.words(":postmortem")
+    assert all(part in words for part in ("*Impact*", "*Cause*", "*Action*", "*Verification*", "*Follow-up*")) and "Temporal run" in words and "link_" in words
+
+
+def test_proposal_card_says_what_the_click_does(world, monkeypatch):
+    """While waiting, the proposal shows the action, its impact, the undo, who can approve and when it expires, with Approve (confirming) and Reject; the page for a missing approval is red and mentions the person"""
+    monkeypatch.setenv("ONCALL_APPROVERS", "U1,U2")
+
+    async def scenario(client):
+        handle, incident_id = await start(client, alert_from())
+        await until(handle, "waiting for approval")
+        shown = json.dumps(world.slack.message(":proposal")["blocks"])
+        await handle.signal("decision", Decision(False, "U1", "now"))
+        return shown, await result(handle)
+
+    shown, outcome = world.run(scenario)
+    assert outcome == "handed to a person"
+    for fragment in ("switch_image_provider(to=litellm)", "Image generation for every brand", "Set image_provider back", "<@U1> <@U2>", "!date^", '"action_id": "approve"', '"confirm"', '"action_id": "reject"'):
+        assert fragment in shown, fragment
+    page = world.slack.message(":outcome")
+    assert page["color"] == "#D92D20" and "<@UPAGE>" in page["text"] and "Rejected" in world.slack.words(":proposal")
+
+
+def test_a_dead_incident_does_not_swallow_the_next_alert(world):
+    """open.json names an incident whose workflow is gone (terminated, never closed): the next alert starts a fresh incident with its own id and short id, not a run glued onto the dead one"""
+    alert = alert_from()
+    intake.set_open(group_id(alert), "incident-ghost-that-never-ran")
+
+    async def scenario(client):
+        handle, incident_id = await start(client, alert)
+        await click(handle)
+        return incident_id, await result(handle)
+
+    incident_id, outcome = world.run(scenario)
+    assert incident_id != "incident-ghost-that-never-ran" and outcome == "recovered"
+    assert "INC-" in world.slack.message(":card")["text"]
+
+
+def test_temporal_page_tells_the_whole_story(world):
+    """In Temporal: a summary and details at the top, the memo, search attributes (short id, alert, severity, status, outcome) for the list filters, and one state query with findings, files read, proposal, decision, minutes and outcome"""
+    async def scenario(client):
+        handle, incident_id = await start(client, alert_from())
+        await click(handle)
+        await result(handle)
+        described = await handle.describe()
+        return await handle.query("state"), described, await described.static_summary(), await described.static_details(), await described.memo()
+
+    state, described, summary, details, memo = world.run(scenario)
+    # the state query: the whole incident in one click
+    assert state["short_id"].startswith("INC-") and state["status"] == "recovered" and state["alert"] == "launchkit-oncall-alert-60s"
+    assert state["findings"] and state["proposal"] == "switch_image_provider(to=litellm)" and state["decision"].startswith("approved by U1")
+    assert len(state["verification"]) == limits.VERIFY_WINDOW and state["outcome"].startswith("recovered")
+    # the summary line, the details panel and the memo set when it started
+    options = temporal_view.start_options(intake.IncidentInput(alert=alert_from(), incident_id="i", prompt_version="v", model="m", service="s", environment="e", short_id="INC-0042"))
+    assert options["static_summary"].startswith("INC-0042 · launchkit-oncall-alert-60s")
+    assert all(part in options["static_details"] for part in ("Slack thread", "Limits", "Netra traces"))
+    # (Temporal's test server does not hand the summary and details back from describe; the dev server does: seen live)
+    assert summary is None or summary.startswith(state["short_id"])
+    assert memo["short_id"] == state["short_id"] and memo["severity"] == "critical" and memo["model"] and memo["slack_thread_ts"]
+    # search attributes, for the workflow list's filters and columns
+    found = {key.name: value for key, value in described.typed_search_attributes}
+    assert found["ShortId"] == state["short_id"] and found["Severity"] == "critical" and found["IncidentStatus"] == "recovered" and found["Outcome"] == "recovered"
+    # the details panel text itself
+    panel = temporal_view.details(state)
+    assert state["short_id"] in panel and "Decision:" in panel and "Verification:" in panel and "Outcome:" in panel
+
+
+def test_kill_mid_fix_applies_once(world, monkeypatch):
+    """apply_action writes the flag, then fails before returning: the retry finds the change, so one entry and one 'applied' post"""
+    real, failures = runtime_flags.apply_change, []
+
+    def writes_then_fails(**kwargs):
+        change = real(**kwargs)
+        if not failures:
+            failures.append(1)
+            raise RuntimeError("worker killed after the write")
+        return change
+
+    monkeypatch.setattr(runtime_flags, "apply_change", writes_then_fails)
+
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        await click(handle)
+        return await result(handle)
+
+    assert world.run(scenario) == "recovered"
+    assert failures and len(world.flags()["changes"]) == 1
+    assert len(world.slack.keys(":applied")) == 1 and "applied" in world.slack.keys(":applied")[0]
+
+
+def test_ten_copies_one_incident(world):
+    """Ten copies of one Netra message (Slack's retries, a catch-up) start one incident and one timeline line"""
+    async def scenario(client):
+        alert = alert_from()
+        handle, incident_id = await start(client, alert)
+        outcomes = [await route(alert, client) for _ in range(9)]
+        await click(handle, approved=False)
+        await result(handle)
+        return incident_id, outcomes
+
+    incident_id, outcomes = world.run(scenario)
+    assert outcomes == ["duplicate"] * 9
+    assert world.timeline(incident_id).count(" alert ") == 1 and len(world.slack.keys(":card")) == 1
+
+
+def test_escalation_and_resolved_join_one_incident(world):
+    """Escalated, back to warning and resolved messages go on the one incident's timeline; no second workflow"""
+    async def scenario(client):
+        first = alert_from()
+        handle, incident_id = await start(client, first)
+        outcomes = []
+        for transition, level, at in [("Escalated to critical", "critical", "10:43"), ("Back to warning", "warning", "10:44"), ("Resolved", "resolved", "10:45")]:
+            outcomes.append(await route(replace(first, transition=transition, level=level, triggered_at=at), client))
+        await click(handle, approved=False)
+        await result(handle)
+        return incident_id, outcomes
+
+    incident_id, outcomes = world.run(scenario)
+    assert outcomes == ["updated"] * 3
+    timeline = world.timeline(incident_id)
+    assert "Escalated to critical" in timeline and "Back to warning" in timeline and "Resolved" in timeline
+    assert len(world.slack.keys(":card")) == 1
+
+
+def test_no_approval_pages_then_expires(world):
+    """Nobody approves: a page after the timeout, one more wait, then closed as expired and nothing changed"""
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        return await result(handle)
+
+    assert world.run(scenario) == "expired, handed to a person"
+    assert any(key.endswith(":page-1") and "<@UPAGE>" in text for key, text in world.slack.posts)
+    assert "image_provider" not in world.flags() and not world.flags().get("changes")
+
+
+def test_recovered_while_waiting_changes_nothing(world):
+    """The system recovered by itself while the approval waited: the re-check sees it and acts on nothing"""
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        await click(handle)
+        return await result(handle)
+
+    assert world.run(scenario, netra=FakeNetra(healthy=True)) == "recovered"
+    assert not world.flags().get("changes") and any(key.endswith(":recheck") for key, _ in world.slack.posts)
+
+
+def test_agent_says_fixed_but_check_disagrees(world):
+    """The fix is applied but the error rate stays high: not recovered, a page, no rollback"""
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        await click(handle)
+        return await result(handle)
+
+    assert world.run(scenario, netra=FakeNetra(stuck=True)) == "not recovered, handed to a person"
+    assert len(world.flags()["changes"]) == 1
+    assert any(key.endswith(":outcome") and "<@UPAGE>" in text for key, text in world.slack.posts)
+
+
+def test_quiet_minutes_do_not_count_as_healthy(world):
+    """Zero errors on three requests a minute is a quiet minute, not a healthy one"""
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        await click(handle)
+        return await result(handle)
+
+    assert world.run(scenario, netra=FakeNetra(quiet=True)) == "not recovered, handed to a person"
+
+
+def test_disallowed_action_is_never_executed(world):
+    """The model proposes restart_server: escalated in code, no proposal posted, no flag touched"""
+    bad = {**PROPOSE, "action": {"name": "restart_server", "to": "now"}}
+
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        return await result(handle)
+
+    assert world.run(scenario, model=ScriptedModel(bad)) == "handed to a person"
+    assert not world.slack.keys(":proposal") and not world.flags().get("changes")
+
+
+def test_cost_cap_escalates(world):
+    """Steps that cost more than MAX_COST_USD in total stop the investigation and page"""
+    dear = {**LOOK, "cost": 0.30}
+
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        return await result(handle)
+
+    model = ScriptedModel(dear)
+    assert world.run(scenario, model=model) == "handed to a person" and model.seen == 2
+
+
+
+def test_model_down_escalates_and_frees_the_group(world):
+    """The model can't be reached (LiteLLM behind a VPN): investigation and postmortem fail, yet the incident pages and closes, and the next alert can start a new one"""
+
+    class Down(ScriptedModel):
+        def step(self, inp, timeline, n):
+            raise ConnectionError("Request timed out")
+
+        def postmortem(self, inp, timeline, reads=None):
+            raise ConnectionError("Request timed out")
+
+    async def scenario(client):
+        handle, _ = await start(client, alert_from())
+        return await result(handle)
+
+    alert = alert_from()
+    assert world.run(scenario, model=Down()) == "handed to a person"
+    assert intake.open_incident(group_id(alert)) is None
+
+# -- 10: the parser ----------------------------------------------------------------------------------------------------
+
+
+def test_parser_reads_real_netra_messages():
+    """The saved real messages parse to the right level, transition, name and window; other messages start nothing"""
+    critical = alert_from("netra_alert_critical")
+    assert (critical.level, critical.transition, critical.alert_name) == ("critical", "Critical", "launchkit-oncall-alert-60s")
+    assert critical.window_start == "2026-12-16T10:40:01.230Z" and critical.window_end == "2026-12-16T10:42:01.230Z"
+    assert critical.project == "Sarath-upskill" and critical.current_value == "27.59 %" and critical.triggered_at == "Dec 16, 2026 at 10:42 AM UTC"
+    assert alert_from("netra_alert_critical_15min").alert_name == "launchkit-oncall-alert"
+    resolved = alert_from("netra_alert_resolved")
+    assert (resolved.level, resolved.triggered_at) == ("resolved", "Dec 16, 2026 at 10:49 AM UTC") and resolved.traces_url == ""
+    assert group_id(critical) == group_id(resolved).replace("alert-60s", "alert-60s") == "sarath-upskill-launchkit-oncall-alert-60s"
+    event = json.loads((FIXTURES / "netra_alert_critical.json").read_text(encoding="utf-8"))
+    emoji = json.loads(json.dumps(event).replace(":red_circle: Critical", "🔴 Escalated to critical"))
+    assert (parse(emoji).level, parse(emoji).transition) == ("critical", "Escalated to critical")
+    online_eval = json.loads(json.dumps(event).replace("*Metric*\\nError Rate", "*Metric*\\nFaithfulness").replace(":red_circle: Critical", ":red_circle: Still breaching"))
+    assert parse(online_eval) is None and parse({"text": "hello", "ts": "1.0"}) is None and parse({}) is None
+
+
+# -- the LaunchKit side ------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def spans():
+    observability.setup(console=True)
+    exporter = InMemorySpanExporter()
+    otel.get_tracer_provider().add_span_processor(SimpleSpanProcessor(exporter))
+    yield exporter
+    from netra import Netra
+
+    Netra.shutdown()
+
+
+def test_fault_marks_trace(settings, spans, request_for, monkeypatch):
+    """With the fault on, the failed picture gives the turn span an exception event and generate_image carries image.provider=gpu; switched to litellm, no exception"""
+    monkeypatch.setattr(runtime_flags, "settings", settings)
+    s = replace(settings, model="fake:good")
+    runtime_flags.set_fault("gpu", 1.0)
+    runtime_flags.apply_change("seed", "image_provider", "gpu", "check", "check")
+
+    def turn():
+        spans.clear()
+        try:
+            run_main(request_for(text="Make a poster for the Tidal bottle launch"), settings=s, approve=lambda *a: True)
+            error = None
+        except ImageProviderError as e:
+            error = e
+        finished = spans.get_finished_spans()
+        return error, next(x for x in finished if x.name == "turn"), next(x for x in finished if x.name == "generate_image")
+
+    error, top, picture = turn()
+    assert error is not None and "upstream 503" in str(error)
+    assert any(e.name == "exception" for e in top.events) and any(e.name == "exception" for e in picture.events)
+    assert picture.attributes["image.provider"] == "gpu"
+    runtime_flags.apply_change("fix", "image_provider", "litellm", "check", "check")
+    error, top, picture = turn()
+    assert error is None and not any(e.name == "exception" for e in top.events)
+    assert picture.attributes["image.provider"] == "litellm"
+
+
+def test_minute_read_takes_only_its_own_bucket():
+    """A saved real query-data reply: the minute's own bucket is read, the zero-filled end bucket is not added in"""
+    from launchkit.oncall.netra import NetraReads
+
+    reply = json.loads((FIXTURES / "netra_query_data_error_rate.json").read_text(encoding="utf-8"))
+    assert NetraReads.bucket(reply, "2026-12-16T10:41:00Z") == 41.38
+    assert NetraReads.bucket(reply, "2026-12-16T10:45:00Z") is None
+    assert NetraReads.bucket(None, "2026-12-16T10:41:00Z") is None
+
+
+# -- the second scenario: a bug in the code, not the provider ------------------------------------------------------------
+
+
+def test_code_fault_fails_only_the_brand_with_two_colours(settings, spans, request_for, monkeypatch):
+    """With the code fault on, Ember's poster (two colours) fails whatever the provider, with an IndexError inside generate_image; Harbor (three) is fine; fault clear ends it"""
+    monkeypatch.setattr(runtime_flags, "settings", settings)
+    s = replace(settings, model="fake:good")
+
+    def turn(brand):
+        try:
+            run_main(request_for(workspace_id=brand, text="Make a poster for our launch"), settings=s, approve=lambda *a: True)
+            return None
+        except Exception as error:
+            return error
+
+    runtime_flags.set_code_fault()
+    for provider in ("gpu", "litellm"):
+        runtime_flags.apply_change(f"to-{provider}", "image_provider", provider, "check", "check")
+        assert isinstance(turn("ember"), IndexError), provider
+    assert turn("harbor") is None
+    runtime_flags.clear_fault()
+    assert turn("ember") is None
+
+
+ACCENT_LINE = next(n for n, line in enumerate((ROOT / "launchkit/adapters/image_providers.py").read_text(encoding="utf-8").splitlines(), 1) if "return list(colours.values())[2]" in line)
+
+
+class FakeMcp:
+    """Netra's two trace tools, canned: every failed trace has the same exception and provider; which tenants failed is the test's choice."""
+
+    def __init__(self, failed_tenants, error_type, message, provider="gpu"):
+        self.traces = [{"id": f"t{i}", "tenant_id": t, "has_error": t in failed_tenants} for i, t in enumerate(["alder", "ember", "harbor"] * 10)]
+        trace = f'File "{ROOT}/launchkit/adapters/image_providers.py", line {ACCENT_LINE}, in accent_colour\n    return list(colours.values())[2]'
+        event = [{"name": "exception", "attributes": {"exception.type": error_type, "exception.message": message, "exception.stacktrace": trace}}]
+        # As in Netra: the root turn span has the exception but no provider; generate_image has both.
+        self.spans = [{"name": "turn", "events": json.dumps(event), "metadata": {}},
+                      {"name": "generate_image", "events": json.dumps(event), "metadata": {"image.provider": provider}}]
+
+    def call(self, tool, arguments):
+        if tool == "netra_get_trace_by_id":
+            return json.dumps(self.spans)
+        wanted = [f for f in arguments["filters"] if f["field"] == "has_error"]
+        return json.dumps({"data": [t for t in self.traces if not wanted or t["has_error"]]})
+
+
+def investigate(monkeypatch, tmp_path, mcp):
+    from launchkit.oncall.agent import Investigator
+    from launchkit.oncall.intake import IncidentInput
+
+    monkeypatch.setattr(runtime_flags, "settings", replace(defaults, data_dir=tmp_path))
+    inp = IncidentInput(alert=alert_from(), incident_id="i", prompt_version="v", model="scripted", service="launchkit-oncall-demo", environment="production")
+    return Investigator(mcp).scripted_step(inp, 2)
+
+
+def test_investigator_tells_a_provider_outage_from_a_code_bug(monkeypatch, tmp_path):
+    """Failures on every tenant with an ImageProviderError: propose the provider switch. Failures on one tenant with an IndexError: escalate with the file and line, propose nothing"""
+    outage = investigate(monkeypatch, tmp_path, FakeMcp({"alder", "ember", "harbor"}, "launchkit.adapters.image_providers.ImageProviderError", "provider gpu: upstream 503"))
+    assert outage["next"] == "propose" and outage["action"] == {"name": "switch_image_provider", "to": "litellm"}
+    bug = investigate(monkeypatch, tmp_path, FakeMcp({"ember"}, "builtins.IndexError", "list index out of range"))
+    assert bug["next"] == "escalate" and bug["action"] is None
+    assert f"launchkit/adapters/image_providers.py:{ACCENT_LINE} in accent_colour" in bug["finding"] and "tenant ember" in bug["finding"] and "switching provider would not help" in bug["finding"] and "(gpu)" in bug["finding"]
+
+
+def test_agent_cannot_read_the_fault_switch(monkeypatch, tmp_path):
+    """read_flags, the model's tool, shows the provider and the change log but not the demo's fault switch"""
+    from launchkit.oncall.agent import Investigator
+
+    monkeypatch.setattr(runtime_flags, "settings", replace(defaults, data_dir=tmp_path))
+    runtime_flags.set_code_fault()
+    runtime_flags.set_fault("gpu", 0.3)
+    flags = json.loads(Investigator().tools([])[1]())
+    assert "fault" not in flags
+
+
+def test_agent_reads_the_code_it_names(monkeypatch, tmp_path):
+    """The scripted investigator opens the line the stack trace names and the brand's rules file: the finding quotes the code and says Ember defines 2 colours; both reads are returned for the timeline"""
+    bug = investigate(monkeypatch, tmp_path, FakeMcp({"ember"}, "builtins.IndexError", "list index out of range"))
+    assert "`return list(colours.values())[2]`" in bug["finding"] and "workspaces/ember/rules.yaml defines 2 colours" in bug["finding"]
+    assert bug["reads"][0] == f"read launchkit/adapters/image_providers.py:{ACCENT_LINE}-{ACCENT_LINE}" and bug["reads"][1].startswith("read workspaces/ember/rules.yaml:")
+
+
+def test_code_tools_stay_inside_the_source(monkeypatch):
+    """read_source and search_code refuse .env, data/, a path climbing out, an absolute path and files outside launchkit/ and workspaces/; allowed reads are numbered and capped; every call is recorded"""
+    from launchkit.oncall import code
+
+    reads = []
+    for path in (".env", "data/runtime/flags.json", "../etc/passwd", "/etc/passwd", "pyproject.toml", "workspaces/../.env", "launchkit/__pycache__/x.py"):
+        assert code.read_source(path, reads=reads).startswith("Refused"), path
+    assert code.search_code("secret", folder="data", reads=reads).startswith("Refused")
+    assert code.search_code("secret", folder="..", reads=reads).startswith("Refused")
+    assert len(reads) == 9 and all(r.startswith("refused") for r in reads)
+    ok = code.read_source("launchkit/adapters/image_providers.py", 1, 500, reads)
+    assert ok.splitlines()[0].startswith("launchkit/adapters/image_providers.py lines 1-80") and len(ok.splitlines()) == 81
+    assert any("accent_colour" in hit for hit in code.search_code("accent_colour").splitlines())
+    assert reads[-1] == "read launchkit/adapters/image_providers.py:1-80"

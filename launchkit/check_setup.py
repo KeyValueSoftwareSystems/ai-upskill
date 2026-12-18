@@ -351,10 +351,34 @@ def check_netra(c: Check) -> None:
         c.fail(f"Not added yet, and it is how you see your traces. Claude Code: claude mcp add netra --transport http {url} --header \"x-api-key: <your key>\". Cursor: the mcp.json entry in the README")
 
 
+def check_oncall(c: Check) -> None:
+    """Session 8: the Temporal CLI (the dev server) and Temporal's test server, which the checks download on first use."""
+    import asyncio
+    import shutil
+
+    c.start("Temporal CLI (Session 8)")
+    if shutil.which("temporal"):
+        c.ok()
+    else:
+        c.fail("Install it: brew install temporal")
+    c.start("Temporal test server for the checks")
+    try:
+        from temporalio.testing import WorkflowEnvironment
+
+        async def start_and_stop():
+            await (await WorkflowEnvironment.start_time_skipping()).shutdown()
+
+        asyncio.run(start_and_stop())
+        c.ok("downloaded and started")
+    except Exception as err:
+        c.fail(f"It downloads on first use and needs the network ({_said(err)})")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check that your LaunchKit setup is ready.")
     parser.add_argument("--no-image", action="store_true", help="skip the paid picture call (LAUNCHKIT_IMAGE_PROVIDER=litellm only)")
     parser.add_argument("--netra", action="store_true", help="Session 6 only: check the Netra key, endpoint and MCP server")
+    parser.add_argument("--oncall", action="store_true", help="Session 8 only: the Temporal CLI and test server")
     args = parser.parse_args(argv)
 
     c = Check()
@@ -387,6 +411,8 @@ def main(argv: list[str] | None = None) -> int:
         check_netra(c)
     else:
         check_docker(c)
+    if args.oncall:
+        check_oncall(c)
 
     print()
     if c.failed:
