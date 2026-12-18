@@ -360,7 +360,7 @@ def check_oncall(c: Check) -> None:
     if shutil.which("temporal"):
         c.ok()
     else:
-        c.fail("Install it: brew install temporal")
+        c.fail("Install it. macOS: brew install temporal. Linux: curl -sSf https://temporal.download/cli.sh | sh, then add ~/.temporalio/bin to your PATH (https://docs.temporal.io/cli)")
     c.start("Temporal test server for the checks")
     try:
         from temporalio.testing import WorkflowEnvironment

@@ -95,7 +95,7 @@ async def e2e(args) -> int:
 
     scripted = args.scripted
     os.environ["ONCALL_MODEL"] = "scripted" if scripted else os.environ.get("ONCALL_MODEL", "gpt-4.1")  # inject pins this into the incident
-    if not scripted:
+    if not scripted and not args.real_alert:  # with Netra's own alert the listener (started by `oncall up`) decides the model
         from urllib.parse import urlsplit
 
         route = doctor.model_route()
@@ -117,10 +117,10 @@ async def e2e(args) -> int:
         if status is None:
             print("The alert rule 'LaunchKit image errors' does not exist in this Netra project: uv run launchkit oncall setup-alert")
             return 2
-        say(f"Trigger: Netra's own alert (rule is {status}). The Slack listener must be running, and its ONCALL_MODEL decides the model "
-            f"({'scripted' if os.environ.get('ONCALL_MODEL') == 'scripted' else 'unset in this shell: check the listener'}).")
+        say(f"Trigger: Netra's own alert (rule is {status}). The Slack listener (`uv run launchkit oncall up`) must be running; it decides the model.")
     approval = "no approval needed: it should hand over" if scenario == "code" else ("auto-approved by signal" if args.auto_approve else "approved by a person in Slack")
-    say(f"Scenario '{scenario}', {'scripted investigator' if scripted else 'real model'}, {approval}. About {'8' if scenario == 'provider' else '4'} minutes.")
+    who = "the model the listener runs (see `oncall up`)" if args.real_alert else ("scripted investigator" if scripted else "real model")
+    say(f"Scenario '{scenario}', {who}, {approval}. About {'8' if scenario == 'provider' else '4'} minutes.")
 
     traffic, log = None, None
     results: list[tuple[bool, str]] = []

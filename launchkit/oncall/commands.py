@@ -35,6 +35,12 @@ def add_oncall_parser(sub):
     e2e.add_argument("--no-traffic", action="store_true", help="the poster traffic is already running (scripts/oncall_traffic.py)")
     e2e.add_argument("--warmup", type=int, default=45, help="seconds of healthy traffic before the fault (default 45)")
     e2e.add_argument("--lag", type=int, default=60, help="seconds after the fault for failing traces to reach Netra (default 60)")
+    up = actions.add_parser("up", help="start everything the demo needs in this terminal (Temporal if needed, the worker, the Slack listener); Ctrl-C stops what it started")
+    up.add_argument("--real", action="store_true", help="use the real model through the LiteLLM proxy (needs the VPN) instead of the scripted investigator")
+    up.add_argument("--direct", action="store_true", help="use the real model with your own OPENAI_API_KEY, not the proxy (implies --real)")
+    demo = actions.add_parser("demo", help="run a scenario live: traffic, fault, Netra's alert, the agent, then a PASS/FAIL report. You click Approve in Slack for the provider outage")
+    demo.add_argument("scenario", choices=["provider", "code"], help="provider: an outage the agent fixes. code: a bug it can't fix, so it hands over")
+    demo.add_argument("--auto-approve", action="store_true", help="signal the approval instead of waiting for your click in Slack")
     status = actions.add_parser("status", help="the incidents so far: id, alert, state in Temporal, how it ended")
     status.add_argument("--all", action="store_true", help="every incident (default: the last 10)")
     show = actions.add_parser("show", help="one incident: its Temporal state, its timeline and its postmortem")
@@ -64,6 +70,21 @@ def cmd_fault(args):
     return 0
 
 
+def up_(args):
+    from launchkit.oncall.up import up
+
+    return up(args)
+
+
+def demo_(args):
+    """`demo` is e2e with the choices made for a live demo: Netra's own alert as the trigger, the model whatever the listener was started with."""
+    import argparse
+
+    from launchkit.oncall.e2e import e2e
+
+    return e2e(argparse.Namespace(scenario=args.scenario, scripted=False, auto_approve=args.auto_approve, real_alert=True, no_traffic=False, warmup=45, lag=60))
+
+
 def e2e_(args):
     from launchkit.oncall.e2e import e2e
 
@@ -85,7 +106,8 @@ def setup_alert_(args):
 def cmd_oncall(args):
     return {"worker": lambda: asyncio.run(worker()), "listen": lambda: asyncio.run(listen()), "inject": lambda: asyncio.run(inject(args)),
             "status": lambda: asyncio.run(status(args)), "show": lambda: asyncio.run(show(args)),
-            "doctor": lambda: asyncio.run(doctor_()), "setup-alert": lambda: setup_alert_(args), "e2e": lambda: asyncio.run(e2e_(args))}[args.action]() or 0
+            "doctor": lambda: asyncio.run(doctor_()), "setup-alert": lambda: setup_alert_(args), "e2e": lambda: asyncio.run(e2e_(args)),
+            "up": lambda: asyncio.run(up_(args)), "demo": lambda: asyncio.run(demo_(args))}[args.action]() or 0
 
 
 async def connect():

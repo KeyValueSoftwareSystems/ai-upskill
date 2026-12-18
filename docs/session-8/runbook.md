@@ -21,12 +21,13 @@ New here? Start with `getting-started.md` (setup and the demo, in order). To che
 
 ## One-time setup
 
-1. **Temporal CLI**: `brew install temporal`. `uv run python -m launchkit.check_setup --oncall` checks it and downloads the
+1. **Temporal CLI**: macOS `brew install temporal`; Linux `curl -sSf https://temporal.download/cli.sh | sh`, then
+   `export PATH="$PATH:$HOME/.temporalio/bin"` (other systems: https://docs.temporal.io/cli). `uv run python -m launchkit.check_setup --oncall` checks it and downloads the
    test server the offline checks use.
 2. **`.env`** (copy `.env.example`; `.env` is git-ignored and must never be shared). The on-call keys:
    - `NETRA_API_KEY`, `NETRA_OTLP_ENDPOINT`: the Netra project the demo sends to. The MCP address comes from the endpoint's host.
    - `SLACK_BOT_TOKEN` (xoxb-), `SLACK_APP_TOKEN` (xapp-, `connections:write`), `ONCALL_CHANNEL` (the channel id, starts with `C`).
-   - `NETRA_SLACK_BOT_ID`: the `bot_id` of Netra's own Slack app. After Netra has posted once in the channel, `uv run launchkit oncall
+   - `NETRA_SLACK_BOT_ID`: the `bot_id` of the Slack app that owns Netra's webhook. After Netra has posted once in the channel, `uv run launchkit oncall
      doctor` lists the bot ids it sees there. It must differ from our bot's, or the listener never sees an alert.
    - `ONCALL_APPROVERS`: Slack user ids (comma-separated) allowed to click Approve. **Empty means every click is refused.**
    - `ONCALL_PAGE_USER`: the Slack user id that is @mentioned when a person must take over.
@@ -39,8 +40,9 @@ New here? Start with `getting-started.md` (setup and the demo, in order). To che
    scope `connections:write`, copy the `xapp-` token into `SLACK_APP_TOKEN`. Create a channel, `/invite @LaunchKit On-Call`, and put its id
    (channel name > About > the id at the bottom, starts with `C`) in `ONCALL_CHANNEL`. Your own Slack user id (profile > ⋮ > Copy member
    ID, starts with `U`) goes in `ONCALL_APPROVERS` and `ONCALL_PAGE_USER`.
-4. **Netra alert rule** "LaunchKit image errors": first make a **Slack contact point** in the Netra UI (it holds credentials, so
-   the MCP can't), then `uv run launchkit oncall setup-alert` (safe to run twice). It creates: scope Trace, Error Rate (%),
+4. **Netra alert rule** "LaunchKit image errors": first make a **Slack contact point** in the Netra UI (it holds a credential,
+   so the MCP can't): type Slack, and paste an **Incoming Webhook URL** from a *separate* Slack app, not the On-Call app (the listener
+   ignores its own app's messages); see `getting-started.md` 3.3. The URL is a secret. Then `uv run launchkit oncall setup-alert` (safe to run twice). It creates: scope Trace, Error Rate (%),
    service `launchkit-oncall-demo`, environment `production`, critical above 20 % and warning above 10 % for 2 minutes, every
    60 s, to your Slack contact point. The org needs the feature flags `TRACES`, `CUSTOM_DASHBOARD`, `PUBLIC_ENDPOINTS`.
 5. **No other alert may match the demo's traffic.** An alert with no service filter fires on it too and starts a second
@@ -61,6 +63,11 @@ it starts (with the prompt version), so changing `.env` never affects a running 
 incident (`MAX_COST_USD`); a one-step incident cost about $0.04 on `gpt-4.1`.
 
 ## The live demo, triggered by Netra
+
+**Quickest: two terminals.** `uv run launchkit oncall up` starts Temporal (if it isn't running), the worker and the listener in one terminal
+(scripted by default; `--direct` uses your own OpenAI key, `--real` the proxy; Ctrl-C stops what it started). In a second terminal,
+`uv run launchkit oncall demo provider` or `demo code` runs a whole scenario live: the traffic, the fault, Netra's own alert, your Approve
+click, a PASS/FAIL report. What follows is what those two commands do, step by step.
 
 Four processes, each in its own terminal, from the repo root. Start Temporal in your own terminal (it must outlive anything else):
 

@@ -45,10 +45,12 @@ Expected: `29 passed`. Each line is a promise. The ones to read first:
 `ONCALL_MODEL=scripted` makes the investigation use the same read-only Netra calls in a fixed order instead of a model. Slack,
 Netra, Temporal, the approval, the fix and the recovery check are all real. It needs no VPN and no key.
 
-**Set up once**, with `runbook.md` ("One-time setup"): the Temporal CLI (`brew install temporal`); your own Slack app (paste
+**Set up once**, with `runbook.md` ("One-time setup"): the Temporal CLI (macOS `brew install temporal`; Linux `curl -sSf https://temporal.download/cli.sh | sh`); your own Slack app (paste
 `slack-app-manifest.yaml` into api.slack.com/apps > From a manifest; then the two tokens and the channel, see the runbook); a
-Slack **contact point** in Netra (made in the UI: it holds credentials), then `uv run launchkit oncall setup-alert`; and your own
+Slack **contact point** in Netra (made in the UI: type Slack, paste an Incoming Webhook URL from a *separate* Slack app, not the On-Call app), then `uv run launchkit oncall setup-alert`; and your own
 `.env` (copy `.env.example`; your Slack user id in `ONCALL_APPROVERS`, or your Approve click is refused). Never share `.env`.
+
+**The quickest way: two terminals.** `uv run launchkit oncall up` (Temporal if needed, the worker and the listener, one terminal, Ctrl-C stops what it started), then in another `uv run launchkit oncall demo provider` or `demo code`: traffic, fault, Netra's own alert, your Approve click and a PASS/FAIL report. By hand, step by step:
 
 **Then check the setup, and run it:**
 
@@ -181,7 +183,7 @@ Run `uv run launchkit oncall doctor` first: it checks all of this and names the 
 | A second incident appears for the same failure | A second Netra alert rule matches the traffic. The demo's rule filters on service `launchkit-oncall-demo`; an alert with no filter also fires on it |
 | "recovered" never arrives | Traffic stopped, or fewer than 10 requests a minute: quiet minutes fail on purpose |
 | Workflow tasks failing after a Temporal reset | Search attributes are missing on a fresh dev server; restart the worker and the listener, which register them |
-| Nothing in the Slack thread | The bot isn't in the channel, `ONCALL_CHANNEL` is wrong, or Netra posted through our own Slack app (the listener ignores its own bot) |
+| Nothing in the Slack thread | The bot isn't in the channel, `ONCALL_CHANNEL` is wrong, or Netra's webhook belongs to the On-Call app itself (the listener ignores its own app: use a separate Slack app for the webhook) |
 | Two workers or listeners answering | An old process is still running. Stop each by its process id; `pkill -f` stops other people's too |
 
 ## Where things are

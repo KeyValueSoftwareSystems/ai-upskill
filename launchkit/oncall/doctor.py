@@ -110,7 +110,7 @@ async def doctor() -> int:
         except Exception as error:
             c.fail(f"Reached {address} but could not talk to it ({error})")
     else:
-        c.fail(f"Nothing at {address}. Start it: temporal server start-dev --db-filename data/temporal.db  (Temporal CLI: brew install temporal)")
+        c.fail(f"Nothing at {address}. Start it: temporal server start-dev --db-filename data/temporal.db  (Temporal CLI: macOS brew install temporal; Linux curl -sSf https://temporal.download/cli.sh | sh)")
     if client:
         c.start("Worker polling the task queue")
         workers = await pollers(client)
@@ -141,7 +141,7 @@ async def doctor() -> int:
             netra_id = os.environ.get("NETRA_SLACK_BOT_ID", "").strip()
             others = sorted({m["bot_id"] for m in recent if m.get("bot_id") and m["bot_id"] != me.get("bot_id")})
             if netra_id and netra_id == me.get("bot_id"):
-                c.fail("NETRA_SLACK_BOT_ID is our bot's own id: the listener ignores its own bot, so it would never see an alert. Use the id of the Netra app's messages")
+                c.fail("NETRA_SLACK_BOT_ID is our bot's own id: the listener ignores its own bot, so it would never see an alert. Netra's webhook must belong to a different Slack app than this one: use the bot id of the messages Netra posts")
             elif netra_id and netra_id in others:
                 c.ok("seen posting in the channel")
             elif others:
@@ -254,7 +254,7 @@ def setup_alert(args, mcp=None) -> int:
     if len(slack) != 1:
         names = ", ".join(f"{p['name']} ({p['type']})" for p in points) or "none"
         print(f"I need exactly one Slack contact point to send alerts to; found {len(slack)} matching. Contact points in this project: {names}.\n"
-              "Slack contact points hold credentials, so they are created in the Netra UI only (Settings > Contact points > Slack, to your on-call channel).\n"
+              "Slack contact points hold credentials, so they are created in the Netra UI only (a Slack contact point: paste an Incoming Webhook URL from a separate Slack app, not this one, for your on-call channel).\n"
               "Then run this again, with --contact-point NAME if there is more than one.")
         return 1
     metric = next(m for m in decode(mcp.call("netra_list_alert_metrics", {})) if m["metric_type"] == "Error Rate")

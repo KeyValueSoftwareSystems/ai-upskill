@@ -809,3 +809,57 @@ def test_trace_queries_give_the_model_true_counts():
     mcp.call = lambda tool, arguments: "y" * (MAX_TOOL_TEXT + 500)
     cut = netra("netra_get_trace_by_id", {"traceId": "t1"})
     assert "[CUT: 500 more characters not shown" in cut
+
+
+# -- `launchkit oncall up`: one terminal for everything ----------------------------------------------------------------
+
+
+def alive(pid):
+    import os
+
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def child(marker):
+    import sys
+
+    return [sys.executable, "-u", "-c", f"import os, time; print('pid', os.getpid()); print('{marker}'); time.sleep(120)"]
+
+
+def test_up_runs_the_processes_prefixed_says_when_ready_and_stops_only_its_own(loop, capsys):
+    """`oncall up` starts each process, prefixes every output line with its name, announces readiness once both have said so, and on stop ends exactly the processes it started"""
+    import re
+
+    from launchkit.oncall.up import Spec, supervise
+
+    stop, announced = asyncio.Event(), []
+
+    async def scenario():
+        task = asyncio.ensure_future(supervise([Spec("worker", child("worker is up"), ready="worker is up"), Spec("listener", child("listener is up"), ready="listener is up")],
+                                               on_ready=lambda: announced.append(1) or stop.set(), stop=stop, handle_signals=False))
+        return await asyncio.wait_for(task, 30)
+
+    why = loop.run_until_complete(scenario())
+    out = capsys.readouterr().out
+    assert announced == [1] and why == "stopped"
+    assert "[worker] worker is up" in out and "[listener] listener is up" in out
+    pids = [int(m) for m in re.findall(r"\] pid (\d+)", out)]
+    assert len(pids) == 2 and not any(alive(p) for p in pids), "both children were stopped"
+
+
+def test_up_stops_everything_when_one_process_dies(loop, capsys):
+    """If one process exits on its own, `oncall up` says which and stops the others instead of carrying on half-alive"""
+    import re
+    import sys
+
+    from launchkit.oncall.up import Spec, supervise
+
+    dying = [sys.executable, "-u", "-c", "print('listener is up'); raise SystemExit(3)"]
+    why = loop.run_until_complete(asyncio.wait_for(supervise([Spec("worker", child("worker is up"), ready="worker is up"), Spec("listener", dying, ready="listener is up")], handle_signals=False), 30))
+    out = capsys.readouterr().out
+    assert why == "listener stopped on its own"
+    assert not any(alive(int(p)) for p in re.findall(r"\] pid (\d+)", out)), "the surviving worker was stopped too"
