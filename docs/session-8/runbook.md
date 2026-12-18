@@ -26,13 +26,19 @@ To check that it works rather than to demo it, use `verify.md`. For how it is bu
 2. **`.env`** (copy `.env.example`; `.env` is git-ignored and must never be shared). The on-call keys:
    - `NETRA_API_KEY`, `NETRA_OTLP_ENDPOINT`: the Netra project the demo sends to. The MCP address comes from the endpoint's host.
    - `SLACK_BOT_TOKEN` (xoxb-), `SLACK_APP_TOKEN` (xapp-, `connections:write`), `ONCALL_CHANNEL` (the channel id, starts with `C`).
-   - `NETRA_SLACK_BOT_ID`: the `bot_id` of Netra's own Slack app (it is on any Netra message: `scripts/spikes/oncall_listen.py`
-     prints it). It must differ from our bot's, or the listener never sees an alert.
+   - `NETRA_SLACK_BOT_ID`: the `bot_id` of Netra's own Slack app. After Netra has posted once in the channel, `uv run launchkit oncall
+     doctor` lists the bot ids it sees there. It must differ from our bot's, or the listener never sees an alert.
    - `ONCALL_APPROVERS`: Slack user ids (comma-separated) allowed to click Approve. **Empty means every click is refused.**
    - `ONCALL_PAGE_USER`: the Slack user id that is @mentioned when a person must take over.
    - `ONCALL_MODEL=gpt-4.1`. Model routes are below.
-3. **Slack app** (ours, not Netra's): Socket Mode on; bot scopes `chat:write`, `groups:history` (`channels:history` for a public
-   channel), `users:read`; event `message.groups`; **Interactivity on** (the buttons); the bot invited to the channel.
+3. **Slack app** (ours, not Netra's; each developer makes their own: Socket Mode splits events between every listener on one app, so
+   two people sharing one would get each other's alerts and clicks). api.slack.com/apps > Create New App > From a manifest > paste
+   `slack-app-manifest.yaml` (scopes `chat:write`, `groups:history`, `channels:history`, `users:read`; events `message.groups`,
+   `message.channels`; Interactivity on; Socket Mode on). Then the two tokens a manifest can't make: **Install to Workspace**, copy the *Bot
+   User OAuth Token* (`xoxb-`, OAuth & Permissions) into `SLACK_BOT_TOKEN`; and under Basic Information > App-Level Tokens > Generate with
+   scope `connections:write`, copy the `xapp-` token into `SLACK_APP_TOKEN`. Create a channel, `/invite @LaunchKit On-Call`, and put its id
+   (channel name > About > the id at the bottom, starts with `C`) in `ONCALL_CHANNEL`. Your own Slack user id (profile > ⋮ > Copy member
+   ID, starts with `U`) goes in `ONCALL_APPROVERS` and `ONCALL_PAGE_USER`.
 4. **Netra alert rule** "LaunchKit image errors": first make a **Slack contact point** in the Netra UI (it holds credentials, so
    the MCP can't), then `uv run launchkit oncall setup-alert` (safe to run twice). It creates: scope Trace, Error Rate (%),
    service `launchkit-oncall-demo`, environment `production`, critical above 20 % and warning above 10 % for 2 minutes, every

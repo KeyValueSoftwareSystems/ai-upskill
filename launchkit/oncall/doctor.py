@@ -131,14 +131,23 @@ async def doctor() -> int:
             need = [s for s in SLACK_SCOPES if s not in scopes] + ([] if scopes & {"groups:history", "channels:history"} else ["groups:history (private channel) or channels:history"])
             c.fail(f"Missing: {', '.join(need)}. Add them under OAuth & Permissions and reinstall the app") if need else c.ok()
             c.start("Slack channel (bot can read it)")
+            recent = []
             try:  # conversations.history needs only the history scope the listener already needs (conversations.info would need groups:read too)
-                slack.conversations_history(channel=os.environ["ONCALL_CHANNEL"], limit=1)
+                recent = slack.conversations_history(channel=os.environ["ONCALL_CHANNEL"], limit=50)["messages"]
                 c.ok()
             except SlackApiError as error:
                 c.fail(f"The bot cannot read ONCALL_CHANNEL ({error.response['error']}): wrong channel id, the bot is not invited (/invite @<the bot>), or a history scope is missing")
-            if os.environ.get("NETRA_SLACK_BOT_ID"):
-                c.start("Netra posts via its own Slack app")
-                c.fail("NETRA_SLACK_BOT_ID is our bot's own id: the listener ignores its own bot, so it would never see an alert. Use the id of the Netra app's messages") if os.environ["NETRA_SLACK_BOT_ID"] == me.get("bot_id") else c.ok()
+            c.start("Netra posts via its own Slack app")
+            netra_id = os.environ.get("NETRA_SLACK_BOT_ID", "").strip()
+            others = sorted({m["bot_id"] for m in recent if m.get("bot_id") and m["bot_id"] != me.get("bot_id")})
+            if netra_id and netra_id == me.get("bot_id"):
+                c.fail("NETRA_SLACK_BOT_ID is our bot's own id: the listener ignores its own bot, so it would never see an alert. Use the id of the Netra app's messages")
+            elif netra_id and netra_id in others:
+                c.ok("seen posting in the channel")
+            elif others:
+                c.skip(f"NETRA_SLACK_BOT_ID {'is not among' if netra_id else 'is not set; these are'} the bots that posted in the last 50 messages: {', '.join(others)}. Netra's is the one that posts alerts")
+            else:
+                c.skip("no other bot has posted in the channel yet. Send a test alert from Netra (or run the fault), then run doctor again: it lists the bot ids it sees")
             c.start("Approvers are Slack users")
             bad = []
             for user in [u.strip() for u in os.environ.get("ONCALL_APPROVERS", "").split(",") if u.strip()]:

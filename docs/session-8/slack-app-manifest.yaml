@@ -1,0 +1,30 @@
+# Slack app for the on-call agent. Create it with:  api.slack.com/apps  ->  Create New App  ->  From a manifest  ->  pick your
+# workspace  ->  paste this file  ->  Create.  Then the two things a manifest can't do (the tokens): see runbook.md, "Slack app".
+#
+# Each developer makes their OWN copy of this app. Socket Mode splits events between every listener connected to one app, so
+# two people sharing an app would get each other's alerts and Approve clicks.
+display_information:
+  name: LaunchKit On-Call
+  description: Answers Netra error-rate alerts for LaunchKit in a Slack thread (Session 8 demo)
+  background_color: "#1f2937"
+features:
+  bot_user:
+    display_name: LaunchKit On-Call
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - chat:write          # post and update the incident messages
+      - groups:history      # read a PRIVATE channel (Netra's alerts, our own thread)
+      - channels:history    # read a PUBLIC channel, if you use one
+      - users:read          # check that ONCALL_APPROVERS are real people
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.groups      # a message in a private channel the bot is in
+      - message.channels    # a message in a public channel the bot is in
+  interactivity:
+    is_enabled: true        # the Approve / Reject buttons
+  org_deploy_enabled: false
+  socket_mode_enabled: true # the listener connects out to Slack: no public URL needed
+  token_rotation_enabled: false

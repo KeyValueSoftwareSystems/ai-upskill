@@ -45,8 +45,8 @@ Expected: `29 passed`. Each line is a promise. The ones to read first:
 `ONCALL_MODEL=scripted` makes the investigation use the same read-only Netra calls in a fixed order instead of a model. Slack,
 Netra, Temporal, the approval, the fix and the recovery check are all real. It needs no VPN and no key.
 
-**Set up once**, with `runbook.md` ("One-time setup"): the Temporal CLI (`brew install temporal`); a Slack app (Socket Mode and
-Interactivity on, scopes `chat:write`, `groups:history`, `users:read`, event `message.groups`, bot invited to a channel); a
+**Set up once**, with `runbook.md` ("One-time setup"): the Temporal CLI (`brew install temporal`); your own Slack app (paste
+`slack-app-manifest.yaml` into api.slack.com/apps > From a manifest; then the two tokens and the channel, see the runbook); a
 Slack **contact point** in Netra (made in the UI: it holds credentials), then `uv run launchkit oncall setup-alert`; and your own
 `.env` (copy `.env.example`; your Slack user id in `ONCALL_APPROVERS`, or your Approve click is refused). Never share `.env`.
 
