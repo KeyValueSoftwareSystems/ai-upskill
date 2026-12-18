@@ -1,6 +1,7 @@
 # Session 8 spec: the LaunchKit on-call agent
 
-Status: design for review · 16 December 2026 · Branch `session-08-long-running`
+Status: built (18 December 2026) · Branch `session-08-long-running`. This is the design as written on 16 December; "As built" at the end says
+where the build differs and what the live runs showed. To run it: `runbook.md`. To check it: `verify.md`.
 
 Every claim about Netra in this document was checked against Netra's source on 16 December 2026: the backend
 (`combat-ai-core`), the web app (`combat-fe`), the Python SDK (`netra-sdk-py`, no relevant change between the v1.3.0
@@ -566,3 +567,44 @@ The source answers how each piece works; these confirm our project's settings an
 File layout inside `launchkit/oncall/`, the system prompt wording, the Slack message copy and Block Kit layout, the
 exact shape of `open.json` and `seen.jsonl`, activity retry details beyond those listed, and whether `launchkit fault`
 is a CLI subcommand or a script.
+
+## 15. As built (18 December 2026)
+
+What changed from the design above, and what running it showed. Everything here was seen in a live run unless it says otherwise.
+
+**Differences from the design**
+
+- **Slack headers use shortcodes**, not emoji: `:red_circle: Critical: <name>`. The parser takes either. The Netra bot is found by its
+  `bot_id` (`NETRA_SLACK_BOT_ID`); the channel is private, so the listener needs `groups:history` and the event `message.groups`.
+- **The agent reads LaunchKit's code** (section 2 said it never would): `search_code` and `read_source` are read-only, limited to
+  `launchkit/` and `workspaces/`, refuse `.env`, `data/` and path tricks, and every file opened is a `read` line on the timeline. It
+  still never edits code or applies anything beyond the one allowed action. A patch in the postmortem is labelled unverified.
+- **A second scenario**: a code bug (`launchkit fault code`) that no allowed action fixes, so the agent escalates. It is the one that
+  shows the limits.
+- **Short ids** (`INC-0007`) for people; the workflow id stays the long one. `launchkit oncall status` and `show`.
+- **What Slack shows** is a status card that changes in place, a step checklist, a proposal card whose buttons are replaced by the
+  decision, a line per verified minute, a red page, and a structured postmortem (section 6.6 was one post per event).
+- **What Temporal shows**: summary and details, a current-details panel, search attributes, memo, a `state` query with the whole incident,
+  labelled activities and timers. **Netra** shows one trace per incident from the listener to the last activity (the Temporal
+  OpenTelemetry interceptor plus spans for each MCP call, code read, Slack post and the flag write).
+- **Model routes**: KeyValue's LiteLLM proxy (default), your own OpenAI key (`ONCALL_OPENAI_DIRECT=1` on the worker), and
+  `ONCALL_MODEL=scripted` (the same Netra reads, no model).
+- **`doctor`, `setup-alert`, `e2e`** so a team can set up, check and run the whole thing with a pass/fail report.
+- **Verification** reads the minute's own bucket from `Netra.dashboard.query_data` (a one-minute query returns two buckets, the second
+  zero-filled, and the response is wrapped in `{"success", "data": {"data": [...]}}`).
+
+**What the live runs found, and fixed**
+
+- A stale `open.json` entry (an incident terminated before it could close) made the next alert join a dead run: `route()` now asks
+  Temporal whether the incident is running, and the Approve handler refuses a click on one that isn't.
+- A down model made the workflow fail silently: a failed step or postmortem now escalates and closes.
+- The real model **invented a number** (it copied an example count from the prompt), **overstated** a partial failure as "all requests"
+  and "outage", **miscounted** because a long trace list was cut silently, and called a code line that assumes data "not a code bug".
+  Fixes: no example numbers in prompts, a rule to report numbers and say "likely" for inferences, true counts computed from the full
+  result with a visible `[CUT]` marker, and a rule that a code line assuming data is a code bug. Prompt version `oncall-v4`.
+  **v4 is unit-tested but not run live.**
+- Netra only notifies when a rule changes state, and an alert that is still firing starts no new incident. A fault left on after an
+  incident closes starts another one at Netra's next state change.
+
+**Not done**: the kill-the-worker rehearsal live, versioning a running incident (`workflow.patched`), a check for the kill switch, and
+a run through the KeyValue proxy (the real-model runs used a personal OpenAI key).
