@@ -73,6 +73,19 @@ def rivals(configs: list[dict]) -> list[dict]:
     return out
 
 
+def other_bot_ids() -> list[str]:
+    """Bot ids that posted in the on-call channel recently, other than our own bot's: Netra's webhook app is one of them. Empty if Slack can't be read."""
+    try:
+        from slack_sdk import WebClient
+
+        slack = WebClient(token=os.environ["SLACK_BOT_TOKEN"])
+        me = slack.auth_test().get("bot_id")
+        recent = slack.conversations_history(channel=os.environ["ONCALL_CHANNEL"], limit=50)["messages"]
+        return sorted({m["bot_id"] for m in recent if m.get("bot_id") and m["bot_id"] != me})
+    except Exception:
+        return []
+
+
 async def pollers(client) -> int:
     """How many workers are polling the on-call task queue."""
     from temporalio.api.enums.v1 import TaskQueueType

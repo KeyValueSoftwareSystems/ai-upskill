@@ -12,7 +12,7 @@ person instead of guessing.
 The other pages: `verify.md` (how to check it works, and what is not verified yet), `runbook.md` (the demo and how it works),
 `oncall-agent-spec.md` (the design, with an "As built" section).
 
-**Contents:** [1 What you need](#1-what-you-need) · [2 Slack app](#2-create-your-slack-app) · [3 Netra project and alert](#3-create-your-netra-project-and-alert) · [4 Repo and `.env`](#4-the-repo-and-your-env) · [5 Terminals](#5-the-terminals) · [6 Run the demo](#6-run-the-demo-and-see-it-work) · [7 Real model](#7-check-it-with-the-real-model) · [Report back](#what-to-send-back) · [Troubleshooting](#when-something-doesnt-work)
+**Contents:** [1 What you need](#1-what-you-need) · [2 Slack app](#2-create-your-slack-app) · [3 Netra project and alert](#3-create-your-netra-project-and-alert) · [4 Repo and `.env`](#4-the-repo-and-your-env) · [5 Start it](#5-start-everything-one-terminal) · [6 Run the demo](#6-run-the-demo-and-see-it-work) · [7 Real model](#7-check-it-with-the-real-model) · [Report back](#what-to-send-back) · [Troubleshooting](#when-something-doesnt-work)
 
 ## 1. What you need
 
@@ -62,9 +62,17 @@ About 10 minutes.
 4. **Create the alert rule** with one command, once section 4 is done: `uv run launchkit oncall setup-alert`. It creates
    "LaunchKit image errors": the error rate of service `launchkit-oncall-demo` in environment `production`, critical above 20 % and
    warning above 10 % for 2 minutes, checked every 60 s, sent to your Slack contact point. It is safe to run twice.
-5. **Netra's bot id.** Netra's alerts arrive through the webhook app (`Netra Alerts`), so they carry *its* bot id. After Netra has
-   posted in your channel once, `uv run launchkit oncall doctor` lists the bot ids it sees there; the one that posts the alerts is
-   `NETRA_SLACK_BOT_ID`. It must differ from the LaunchKit On-Call bot's, or the listener never sees an alert.
+5. **Netra's bot id** (`NETRA_SLACK_BOT_ID`). Netra's alerts arrive through the webhook app (`Netra Alerts`), so they carry *its* bot
+   id. You need it before you can start the agent, and you get it by making that app post once. Send a test message through the
+   webhook (use your own URL; it never goes in Slack or a commit):
+
+   ```bash
+   curl -X POST -H 'Content-type: application/json' --data '{"text":"test"}' '<your webhook URL>'
+   ```
+
+   Then, after section 4 has put the Slack settings in `.env`, `uv run launchkit oncall up` (or `uv run launchkit oncall doctor`) lists
+   the bot ids it sees in your channel. The one that posted the test is `NETRA_SLACK_BOT_ID`. It must differ from the LaunchKit
+   On-Call bot's own id, or the listener never sees an alert.
 
 ## 4. The repo and your `.env`
 
@@ -72,7 +80,7 @@ About 10 minutes.
 git fetch && git checkout session-08-long-running
 uv sync                          # the first sync is large (it installs torch): allow a few minutes
 cp .env.example .env             # .env is git-ignored: never commit or share it
-uv run launchkit check oncall    # the offline checks; nothing else needed yet. Expect: 29 passed
+uv run launchkit check oncall    # the offline checks; nothing else needed yet. Expect: 31 passed
 ```
 
 Open `.env` and set these. The rest of the file is for other sessions and can stay as it is.
@@ -83,7 +91,7 @@ NETRA_OTLP_ENDPOINT=https://<your Netra host>/telemetry
 SLACK_BOT_TOKEN=xoxb-<from section 2>
 SLACK_APP_TOKEN=xapp-<from section 2>
 ONCALL_CHANNEL=C<channel id>
-NETRA_SLACK_BOT_ID=B<Netra's bot id, see 3.5; fill it in after Netra's first message>
+NETRA_SLACK_BOT_ID=B<the webhook app's bot id: get it with the test message in 3.5>
 ONCALL_APPROVERS=U<your Slack member id>
 ONCALL_PAGE_USER=U<your Slack member id>
 ```
@@ -91,18 +99,17 @@ ONCALL_PAGE_USER=U<your Slack member id>
 For section 7 only (the real model), add **one** of:
 
 ```bash
-OPENAI_API_KEY=sk-<your own key>        # then start the worker with ONCALL_OPENAI_DIRECT=1
-LITELLM_API_KEY=<KeyValue proxy key>    # and LITELLM_BASE_URL=https://llm.keyvalue.systems/v1 (needs the VPN)
+OPENAI_API_KEY=sk-<your own key>        # then start with: uv run launchkit oncall up --direct
+LITELLM_API_KEY=<KeyValue proxy key>    # and LITELLM_BASE_URL=https://llm.keyvalue.systems/v1 (needs the VPN); then: uv run launchkit oncall up --real
 ```
 
-Then create the alert (3.4) and check everything:
+Then create the alert (3.4):
 
 ```bash
 uv run launchkit oncall setup-alert
-uv run launchkit oncall doctor
 ```
 
-`doctor` changes nothing. Anything marked **FAIL** says what to fix. "Skipped" for the traffic and the model is fine for now.
+It needs your Netra key and the Slack contact point from 3.3. If it says there is no Slack contact point, make it in Netra first.
 
 ## 5. Start everything (one terminal)
 
@@ -129,8 +136,8 @@ In a second terminal:  uv run launchkit oncall demo provider ...
 - It tells you what is missing if `.env` is incomplete, if the Temporal CLI isn't installed, or if another worker is already running.
 - Temporal's UI is <http://localhost:8233>.
 
-In a **second terminal** you can check the setup with `uv run launchkit oncall doctor` (it changes nothing; anything marked **FAIL**
-says what to fix; "skipped" for the model is fine for now).
+In a **second terminal**, check the whole setup with `uv run launchkit oncall doctor`. It changes nothing; anything marked **FAIL**
+says what to fix. "Skipped" for the poster traffic (it isn't running yet) and for the model is fine for now.
 
 ## 6. Run the demo and see it work
 

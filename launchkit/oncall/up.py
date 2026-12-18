@@ -93,7 +93,11 @@ async def up(args) -> int:
 
     missing = [k for k in doctor.REQUIRED_ENV if not os.environ.get(k, "").strip()]
     if missing:
-        print(f"Missing in .env: {', '.join(missing)}.\nSee docs/session-8/getting-started.md (sections 2 to 4). NETRA_SLACK_BOT_ID is found after Netra's first message: `uv run launchkit oncall doctor` lists the candidates.")
+        print(f"Missing in .env: {', '.join(missing)}.\nSee docs/session-8/getting-started.md (sections 2 to 4).")
+        if missing == ["NETRA_SLACK_BOT_ID"]:
+            ids = doctor.other_bot_ids()
+            print("NETRA_SLACK_BOT_ID is the bot id of the Slack app that owns Netra's webhook. " + (f"Bots that posted in your channel: {', '.join(ids)}. Put Netra's (the one that posts the alerts, not your On-Call bot) in .env."
+                  if ids else "No other bot has posted in your channel yet: send a test message through the webhook (getting-started.md 3.5), then run this again."))
         return 2
     real = args.real or args.direct
     if real and not args.direct and doctor.model_route() != "proxy":
