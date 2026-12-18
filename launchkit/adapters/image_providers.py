@@ -4,9 +4,35 @@ import textwrap
 from pathlib import Path
 from time import time
 
+from random import random
+
+from netra import Netra
 from PIL import Image, ImageDraw, ImageFont
 
+from launchkit import runtime_flags
 from launchkit.adapters.gpu_images import gpu_image, image_provider
+
+
+class ImageProviderError(RuntimeError):
+    pass
+
+
+def generation(provider: str):
+    """One picture's span, with the provider on it. Session 8's fault, when set for this provider, fails some of them:
+    the error leaves the span (which records it) and goes on up to the turn's root span, so the trace counts as failed."""
+    span = Netra.start_span("generate_image", attributes={"image.provider": provider})
+    fault = runtime_flags.read().get("fault", {}).get("image", {})
+    if fault.get("provider") == provider and random() < fault.get("fail_rate", 0):
+        with span:
+            raise ImageProviderError(f"provider {provider}: upstream 503")
+    return span
+
+
+def accent_colour(colours: dict) -> str:
+    """Session 8's code fault (`launchkit fault code`): a bug that looks like a feature. Picking the brand's third colour
+    as the accent assumes every brand has three; Ember has two, so its pictures fail whatever the provider. It runs only
+    while the fault is on, so the rest of LaunchKit is unchanged."""
+    return list(colours.values())[2]
 
 
 class FakeImages:
@@ -15,10 +41,16 @@ class FakeImages:
         self.calls: list[tuple[str, dict]] = []
 
     def generate(self, prompt: str, colours: dict, reference: Path | None = None) -> Path:
+        with generation(image_provider()):
+            return self.draw(prompt, colours)
+
+    def draw(self, prompt: str, colours: dict) -> Path:
         self.calls.append((prompt, colours))
         self.out_dir.mkdir(parents=True, exist_ok=True)
         width, height = 768, 1024
         shades = list(colours.values())
+        if runtime_flags.read().get("fault", {}).get("code") == "accent_colour":
+            accent_colour(colours)
         image = Image.new("RGB", (width, height), shades[0] if shades else "#2f3b45")
         draw = ImageDraw.Draw(image)
         ink = shades[-1] if len(shades) > 1 else "#f2f2f2"
@@ -71,10 +103,15 @@ class RealImages:
                     raise
 
     def generate(self, prompt: str, colours: dict, reference: Path | None = None) -> Path:
+        provider = image_provider()
+        with generation(provider):
+            return self.draw(prompt, colours, reference, provider)
+
+    def draw(self, prompt: str, colours: dict, reference: Path | None, provider: str) -> Path:
         self.calls.append((prompt, colours))
         self.out_dir.mkdir(parents=True, exist_ok=True)
         full_prompt = picture_prompt(prompt, colours)
-        if image_provider() == "gpu":
+        if provider == "gpu":
             data = gpu_image(full_prompt, self.settings.image_size, reference=str(reference) if reference else None)
         else:
             data = base64.b64decode(self.call(full_prompt, reference).data[0].b64_json)

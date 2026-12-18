@@ -83,7 +83,7 @@ def setup(console: bool = False):
         return
     env = os.environ.get("NETRA_ENV", "development")
     Netra.init(
-        app_name="launchkit",
+        app_name=os.environ.get("LAUNCHKIT_SERVICE", "launchkit"),
         environment=env,
         instruments={NetraInstruments.AGNO, NetraInstruments.OPENAI, NetraInstruments.THREADING},
         trace_content=env == "development",

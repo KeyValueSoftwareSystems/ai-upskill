@@ -22,6 +22,11 @@ def nearest_size(size: str) -> str:
 
 
 def image_provider() -> str:
+    from launchkit import runtime_flags  # Session 8: the on-call agent's switch, read on every call, comes first
+
+    flagged = runtime_flags.read().get("image_provider")
+    if flagged in PROVIDERS:
+        return flagged
     if "placeholder" in (os.getenv("LAUNCHKIT_IMAGES", "").strip(), os.getenv("LAUNCHKIT_IMAGE_PROVIDER", "").strip()):
         return "placeholder"
     provider = os.getenv("LAUNCHKIT_IMAGE_PROVIDER", "").strip().lower() or "gpu"
