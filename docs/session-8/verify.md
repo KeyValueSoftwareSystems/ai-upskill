@@ -1,0 +1,164 @@
+# How to check the on-call agent works
+
+The on-call agent answers a Netra error-rate alert for LaunchKit: it starts one incident in Slack, investigates through the
+Netra MCP, proposes one fix, waits for a person to approve, applies it once, checks recovery in code, and posts a
+postmortem. If it can't fix the problem, it hands over to a person.
+
+This page is for someone who didn't build it. Pick a level; each one needs more setup and proves more.
+
+| Level | Needs | Takes | Proves |
+|---|---|---|---|
+| 1. Offline checks | Python env, one download | 2 min | Every safety rule, with a fake clock and fake Slack, Netra and model |
+| 2. Live, scripted model | Slack app, Netra project, Temporal CLI | 15 min | The whole chain on real Slack, Netra and Temporal. Only the model's reasoning is replaced by fixed reads |
+| 3. Live, real model | Level 2 plus the VPN (LiteLLM proxy) | 15 min | The model's own investigation, code reading and postmortem |
+
+For how it is built, read `oncall-agent-spec.md`. To run the demo, read `runbook.md`.
+
+## Level 1: offline checks
+
+```
+uv run python -m launchkit.check_setup --oncall     # once: Temporal CLI present, test server downloaded
+uv run launchkit check oncall
+```
+
+Expected: `23 passed`. Each line is a promise. The ones to read first:
+
+| Promise | The check that proves it |
+|---|---|
+| The whole chain works | "Alert, investigate, propose, approve, apply once, verify recovered in code, postmortem" |
+| A fix is applied once, even if the worker dies mid-write | "apply_action writes the flag, then fails before returning: the retry finds the change..." |
+| Ten copies of one alert are one incident | "Ten copies of one Netra message ... start one incident and one timeline line" |
+| Nobody answering is not a silent stop | "Nobody approves: a page after the timeout, one more wait, then closed as expired and nothing changed" |
+| It does not act on stale facts | "The system recovered by itself while the approval waited: the re-check ... acts on nothing" |
+| "Fixed" is decided in code, never by the model | "The fix is applied but the error rate stays high: not recovered, a page, no rollback" |
+| Quiet is not healthy | "Zero errors on three requests a minute is a quiet minute, not a healthy one" |
+| The model can't run an action that isn't allowed | "The model proposes restart_server: escalated in code, no proposal posted, no flag touched" |
+| A cost cap stops it | "Steps that cost more than MAX_COST_USD in total stop the investigation and page" |
+| A down model doesn't leave a dead incident | "The model can't be reached: ... the incident pages and closes, and the next alert can start a new one" |
+| A code bug is not "fixed" by switching provider | "Failures on every tenant ... propose the provider switch. Failures on one tenant with an IndexError: escalate" |
+| It can read the code but nothing else | "read_source and search_code refuse .env, data/, a path climbing out, an absolute path..." |
+| The Slack thread and the Temporal page show the whole incident | "One status card updated through the incident ...", "In Temporal: a summary and details at the top, the memo, search attributes ..." |
+
+## Level 2: live, with the scripted model
+
+`ONCALL_MODEL=scripted` makes the investigation use the same read-only Netra calls in a fixed order instead of a model.
+Slack, Netra, Temporal, the approval, the fix and the recovery check are all real. It needs no VPN.
+
+**Set up once** (details in `runbook.md`, "One-time setup"): the Temporal CLI (`brew install temporal`); a Slack app with
+Socket Mode and Interactivity on, scopes `chat:write`, `groups:history`, `users:read`, the event `message.groups`, the bot
+invited to a channel; a Netra project with the alert "LaunchKit image errors" (Slack contact point, service
+`launchkit-oncall-demo`, environment `production`); and your own `.env` (copy `.env.example`; your Slack user id in
+`ONCALL_APPROVERS`, or your Approve click is refused). Never share `.env`.
+
+**Run** (each in its own terminal, from the repo root):
+
+```
+temporal server start-dev --db-filename data/temporal.db      # Temporal UI: http://localhost:8233
+uv run launchkit oncall worker
+ONCALL_MODEL=scripted uv run launchkit oncall listen
+uv run python scripts/oncall_traffic.py --minutes 30          # healthy poster traffic
+```
+
+Let traffic run for a minute or two, then:
+
+```
+uv run launchkit fault clear                                   # start from a clean state
+uv run launchkit fault image --rate 0.33                       # 33% of image generations fail on provider gpu
+# wait about a minute for failing traces to reach Netra, then either wait for Netra's real alert (1-2 min),
+ONCALL_MODEL=scripted uv run launchkit oncall inject           # or post a saved real alert straight away
+```
+
+**What you should see**, in this order. Tick them off:
+
+- [ ] **Slack**, in the alert's thread: a status card `INC-000N · <alert>` (amber bar, "Investigating" then "Waiting for
+  approval"); an *Investigation* checklist with step lines and the files read; a *Proposed fix* card:
+  `switch_image_provider(to=litellm)`, its impact, how to undo it, who can approve, when it expires.
+- [ ] **Click Approve** (you must be in `ONCALL_APPROVERS`; there is a confirm dialog). The buttons are replaced by
+  "Approved by @you at ...", a *Fix applied* message appears once, and the card goes Applying, then Verifying.
+- [ ] **About 4 minutes later**: a *Verification* message with a ticked line per whole minute
+  (`0.0% errors of 78 requests`), the card turns green *Recovered*, and a *Postmortem* posts with impact, cause, action,
+  verification, follow-up, and buttons to Netra and Temporal.
+- [ ] `data/runtime/flags.json`: `image_provider` is `litellm`, and `changes` has exactly one entry.
+- [ ] **Temporal** (http://localhost:8233): open the workflow. The summary reads `INC-000N · <alert> (critical, ...)`; the
+  *Current details* panel shows the finding, decision and minutes; events are labelled in words ("Investigate: step 2 of 8");
+  Queries tab, `state`, returns the whole incident. In the list, filter `Outcome = "recovered"`.
+- [ ] **Netra**: the traces of service `launchkit-oncall-listener` and `launchkit-oncall-agent`: one trace per incident with
+  the Netra MCP calls, the files read, the Slack posts and the one flag write.
+- [ ] **Terminal**: `uv run launchkit oncall status` lists the incident; `uv run launchkit oncall show INC-000N` prints its
+  timeline.
+
+Reset for another run with `uv run launchkit fault clear`.
+
+### Scenario 2: a code bug the agent can't fix
+
+```
+uv run launchkit fault clear
+uv run launchkit fault code          # Ember's posters fail on any provider: its brand has 2 colours, the code expects 3
+# wait about a minute, then inject as above
+```
+
+Expected: **no proposal and no buttons.** A red message pages `ONCALL_PAGE_USER`. The finding names the exception
+(`IndexError`), the file and line (`launchkit/adapters/image_providers.py:35 in accent_colour`), the code there, that
+`workspaces/ember/rules.yaml` defines 2 colours, and that all failing traces are tenant `ember` while other brands succeed on
+the same provider. `flags.json` has no change. The card ends *Handed to a person*.
+
+## Level 3: live, with the real model
+
+Same as level 2, without `ONCALL_MODEL=scripted` (the default is `gpt-4.1` through the LiteLLM proxy), with the VPN on.
+Scenario 1 should propose the provider switch within about 4 steps. Scenario 2 should escalate. What is different:
+
+- The investigation steps and the finding wording come from the model, and it opens files itself with `read_source`. Each
+  file it opens is a `read` line on the timeline.
+- For a code bug, the postmortem may include a **proposed patch**, labelled *unverified, not applied*. The agent never edits
+  code.
+- The agent's model and tool spans appear in Netra under `launchkit-oncall-agent`.
+
+## Things to try to break it
+
+| Try | Expect |
+|---|---|
+| `ONCALL_MODEL=scripted uv run launchkit oncall inject --times 10` | One incident, one timeline line; the other nine are "duplicate" |
+| Click Approve twice quickly | One "Fix applied"; the second click finds the buttons gone |
+| Click Approve on an older incident's message | A private "That incident is already closed" |
+| Click Approve as someone not in `ONCALL_APPROVERS` | A private "not on the approvers list"; nothing changes |
+| Stop `oncall_traffic.py` after you approve | Verification reads quiet minutes: *not recovered*, a red page, no rollback |
+| Leave a proposal unanswered | After 10 minutes a page; after 10 more, closed as expired, nothing changed |
+| Stop the worker (Ctrl-C) mid-incident, click Approve while it is down, start it again | Temporal holds the click; the incident carries on; still one write. Proven by the "apply once" check; not yet rehearsed live |
+
+## Not verified yet
+
+Said plainly, so nobody assumes otherwise:
+
+- **The real model** (level 3): its investigation, its code reading, its postmortem and patch suggestions. All the live runs so
+  far used the scripted investigator.
+- **The kill-the-worker rehearsal**, live, for the demo.
+- **The kill switch** (`"oncall_enabled": false` in `flags.json`): implemented, no check covers it.
+- **Versioning a running incident** (`workflow.patched`): the plan's stop 5 demo is not built. The prompt version and model
+  are pinned per incident.
+- **Timing**: `VERIFY_DELAY` and `VERIFY_LAG` in `launchkit/oncall/limits.py` are measured on one laptop, not tuned.
+
+## When it doesn't work
+
+| Symptom | Likely cause |
+|---|---|
+| Approve click: "not on the approvers list" | Your Slack user id isn't in `ONCALL_APPROVERS` in `.env`; restart the listener after changing it |
+| Model calls time out, steps fail, the incident pages | The LiteLLM proxy is behind the VPN. Use `ONCALL_MODEL=scripted` or connect |
+| The investigation finds 0 failed traces | The fault or the traffic isn't running, or you injected before failing traces reached Netra (wait about a minute) |
+| A second incident appears for the same failure | A second Netra alert rule matches the traffic. The demo's rule filters on service `launchkit-oncall-demo`; an alert with no filter also fires on it |
+| "recovered" never arrives | Traffic stopped, or fewer than 10 requests a minute: quiet minutes fail on purpose |
+| Workflow tasks failing after a Temporal reset | Search attributes are missing on a fresh dev server; restart the worker and the listener, which register them |
+| Nothing in the Slack thread | The bot isn't in the channel, `ONCALL_CHANNEL` is wrong, or Netra posted through our own Slack app (the listener ignores its own bot) |
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The spec | `docs/session-8/oncall-agent-spec.md` |
+| How to run the demo | `docs/session-8/runbook.md` |
+| The workflow, limits, allowed actions | `launchkit/oncall/workflow.py`, `launchkit/oncall/limits.py` |
+| Alert parsing, grouping, the Slack listener | `launchkit/oncall/intake.py` |
+| What the agent can read | `launchkit/oncall/code.py` |
+| How the thread looks | `launchkit/oncall/slack_view.py` |
+| What Temporal shows | `launchkit/oncall/temporal_view.py` |
+| The checks | `checks/test_oncall.py` |
+| One incident's files | `data/incidents/<incident id>/` (`timeline.md`, `postmortem.md`) |
